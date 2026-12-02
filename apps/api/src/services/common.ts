@@ -92,6 +92,15 @@ export function statsDelta(r: { provider: string; model: string; tokensIn: numbe
 
 // ------------------------------------------------------------------ global LLM cache
 
+/** JSON with object keys sorted, so a payload hashes the same before and after a JSONB round-trip (JSONB reorders keys). */
+export function canonicalJson(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  );
+}
+
 /** sha256(kind + contract + prompt instructions + item payload) — model-agnostic by design. */
 export function cacheKey(kind: string, instructions: string, payload: unknown): string {
   return createHash("sha256")
@@ -101,7 +110,7 @@ export function cacheKey(kind: string, instructions: string, payload: unknown): 
     .update("\u0000")
     .update(instructions)
     .update("\u0000")
-    .update(JSON.stringify(payload))
+    .update(canonicalJson(payload))
     .digest("hex");
 }
 

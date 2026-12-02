@@ -167,6 +167,23 @@ describe("full pipeline on the sample CSV (mock LLM)", () => {
     const v = await q1<{ n: number }>(h.ctx.pool, "SELECT count(*)::int AS n FROM campaign_prompts WHERE campaign_id = $1 AND kind = 'title_fit'", [baselineId]);
     expect(v!.n).toBe(2);
   });
+
+  it("a second identical campaign is decided entirely from the global cache at planning time", async () => {
+    const id = await createCampaign(h, "Cached run");
+    expect(await waitForStatus(h, id, ["completed", "failed"])).toBe("completed");
+    const k = await counters(h, id);
+    const base = await counters(h, baselineId);
+    expect(k.final_qualified).toBeGreaterThan(0);
+    // Same results as the baseline's company stage, with no LLM batches planned.
+    expect(k.company_fit_leads).toBe(baseline.company_fit_leads);
+    const batches = await q1<{ n: number }>(h.ctx.pool, "SELECT count(*)::int AS n FROM job_batches WHERE campaign_id = $1 AND stage = 'company_fit'", [id]);
+    expect(batches!.n).toBe(0);
+    const ev = await q1<{ message: string }>(h.ctx.pool, "SELECT message FROM campaign_events WHERE campaign_id = $1 AND message LIKE 'Company fit: %unique%'", [id]);
+    expect(ev!.message).toMatch(/, 0 to score with the LLM$/);
+    const stats = await q1<{ calls: number }>(h.ctx.pool, "SELECT coalesce((llm_stats->>'calls')::int, 0) AS calls FROM campaigns WHERE id = $1", [id]);
+    expect(stats!.calls).toBe(0);
+    expect(base.final_qualified).toBeGreaterThan(0);
+  });
 });
 
 describe("pause / resume / crash recovery", () => {
