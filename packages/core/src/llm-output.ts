@@ -47,7 +47,13 @@ export function extractJson(text: string): unknown {
 
 const conf = z.coerce.number().min(0).max(1).catch(0.5);
 const fitEnum = z.preprocess(
-  (v) => (typeof v === "string" ? v.trim().toLowerCase().replace(/[\s-]+/g, "_") : v),
+  (v) =>
+    typeof v === "string"
+      ? v
+          .trim()
+          .toLowerCase()
+          .replace(/[\s-]+/g, "_")
+      : v,
   z.enum(["fit", "no_fit"]),
 );
 
@@ -64,7 +70,10 @@ export const TitleResultSchema = z.object({
   id: z.coerce.string(),
   fit: fitEnum,
   tier: z
-    .preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v), z.enum(["primary", "secondary", "none"]))
+    .preprocess(
+      (v) => (typeof v === "string" ? v.trim().toLowerCase() : v),
+      z.enum(["primary", "secondary", "none"]),
+    )
     .catch("none"),
   confidence: conf,
   reason: z.string().catch(""),

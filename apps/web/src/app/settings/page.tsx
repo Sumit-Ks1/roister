@@ -6,23 +6,79 @@ import { CheckCircle2, CircleSlash, Clock, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import { SettingsSchema, type Settings } from "@roister/shared";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardContent, CardHeader, CardTitle, Input, Label, Skeleton, Switch } from "@/components/ui/primitives";
+import {
+  Badge,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Input,
+  Label,
+  Skeleton,
+  Switch,
+} from "@/components/ui/primitives";
 import { PageTitle } from "@/components/shell";
 import { adminToken, api } from "@/lib/api";
 import { errorMessage, keys } from "@/lib/queries";
 import { fmt, fmtBytes, fmtDateTime } from "@/lib/utils";
 
-const NUMBER_FIELDS: { key: "companyBatchSize" | "titleBatchSize" | "postCheckBatchSize" | "llmConcurrency"; label: string; help: string; min: number; max: number }[] = [
-  { key: "companyBatchSize", label: "Company batch size", help: "Unique companies per LLM call (1–50).", min: 1, max: 50 },
-  { key: "titleBatchSize", label: "Title batch size", help: "Unique titles per LLM call (1–100).", min: 1, max: 100 },
-  { key: "postCheckBatchSize", label: "Data-check batch size", help: "Leads per post-fit check batch (100–10,000).", min: 100, max: 10_000 },
-  { key: "llmConcurrency", label: "LLM concurrency", help: "Parallel LLM calls; rate limits per provider still apply (1–16).", min: 1, max: 16 },
+const NUMBER_FIELDS: {
+  key: "companyBatchSize" | "titleBatchSize" | "postCheckBatchSize" | "llmConcurrency";
+  label: string;
+  help: string;
+  min: number;
+  max: number;
+}[] = [
+  {
+    key: "companyBatchSize",
+    label: "Company batch size",
+    help: "Unique companies per LLM call (1–50).",
+    min: 1,
+    max: 50,
+  },
+  {
+    key: "titleBatchSize",
+    label: "Title batch size",
+    help: "Unique titles per LLM call (1–100).",
+    min: 1,
+    max: 100,
+  },
+  {
+    key: "postCheckBatchSize",
+    label: "Data-check batch size",
+    help: "Leads per post-fit check batch (100–10,000).",
+    min: 100,
+    max: 10_000,
+  },
+  {
+    key: "llmConcurrency",
+    label: "LLM concurrency",
+    help: "Parallel LLM calls; rate limits per provider still apply (1–16).",
+    min: 1,
+    max: 16,
+  },
 ];
 
-const TOGGLES: { key: "gatesEnabled" | "domainCheckLlm" | "reviewPromptsDefault"; label: string; help: string }[] = [
-  { key: "gatesEnabled", label: "Firmographic rule gates", help: "Decide clear size/location mismatches without an LLM call." },
-  { key: "domainCheckLlm", label: "LLM domain adjudication", help: "Ask the LLM about ambiguous email-vs-website domains (otherwise they are kept as ambiguous)." },
-  { key: "reviewPromptsDefault", label: "Review prompts before scoring (default)", help: "Default for the toggle on the create-campaign form." },
+const TOGGLES: {
+  key: "gatesEnabled" | "domainCheckLlm" | "reviewPromptsDefault";
+  label: string;
+  help: string;
+}[] = [
+  {
+    key: "gatesEnabled",
+    label: "Firmographic rule gates",
+    help: "Decide clear size/location mismatches without an LLM call.",
+  },
+  {
+    key: "domainCheckLlm",
+    label: "LLM domain adjudication",
+    help: "Ask the LLM about ambiguous email-vs-website domains (otherwise they are kept as ambiguous).",
+  },
+  {
+    key: "reviewPromptsDefault",
+    label: "Review prompts before scoring (default)",
+    help: "Default for the toggle on the create-campaign form.",
+  },
 ];
 
 export default function SettingsPage() {
@@ -57,7 +113,9 @@ export default function SettingsPage() {
         <Card>
           <CardHeader>
             <CardTitle>LLM providers</CardTitle>
-            {meta.data?.mock ? <Badge className="bg-amber-50 text-amber-800">Mock mode (no API keys)</Badge> : null}
+            {meta.data?.mock ? (
+              <Badge className="bg-amber-50 text-amber-800">Mock mode (no API keys)</Badge>
+            ) : null}
           </CardHeader>
           {!meta.data ? (
             <CardContent>
@@ -80,7 +138,9 @@ export default function SettingsPage() {
                   {meta.data.providers.map((p) => (
                     <tr key={p.name}>
                       <td className="px-5 py-2.5 font-medium capitalize text-slate-900">{p.name}</td>
-                      <td className="px-5 py-2.5 font-mono text-xs text-slate-600">{p.models.join(", ") || "—"}</td>
+                      <td className="px-5 py-2.5 font-mono text-xs text-slate-600">
+                        {p.models.join(", ") || "—"}
+                      </td>
                       <td className="px-5 py-2.5 text-right tabular-nums">{p.rpm ? fmt(p.rpm) : "—"}</td>
                       <td className="px-5 py-2.5 text-right tabular-nums">{p.tpm ? fmt(p.tpm) : "—"}</td>
                       <td className="px-5 py-2.5 text-right tabular-nums">{p.rpd ? fmt(p.rpd) : "—"}</td>
@@ -104,8 +164,9 @@ export default function SettingsPage() {
                 </tbody>
               </table>
               <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-                Keys are configured on the server only and never sent to the browser. Calls fail over in the order shown. Upload limits: CSV{" "}
-                {fmtBytes(meta.data.limits.csvMaxBytes)}, ICP {fmtBytes(meta.data.limits.pdfMaxBytes)} · API v{meta.data.version}
+                Keys are configured on the server only and never sent to the browser. Calls fail over in the
+                order shown. Upload limits: CSV {fmtBytes(meta.data.limits.csvMaxBytes)}, ICP{" "}
+                {fmtBytes(meta.data.limits.pdfMaxBytes)} · API v{meta.data.version}
               </p>
             </div>
           )}
@@ -128,7 +189,8 @@ export default function SettingsPage() {
               >
                 <div className="grid gap-5 sm:grid-cols-2">
                   {NUMBER_FIELDS.map((f) => {
-                    const invalid = !Number.isInteger(form[f.key]) || form[f.key] < f.min || form[f.key] > f.max;
+                    const invalid =
+                      !Number.isInteger(form[f.key]) || form[f.key] < f.min || form[f.key] > f.max;
                     return (
                       <div key={f.key} className="space-y-1.5">
                         <Label htmlFor={f.key}>{f.label}</Label>
@@ -142,7 +204,9 @@ export default function SettingsPage() {
                           aria-invalid={invalid}
                           aria-describedby={`${f.key}-help`}
                           onChange={(e) => setForm({ ...form, [f.key]: e.target.valueAsNumber })}
-                          className={invalid ? "border-red-300 focus:border-red-500 focus:ring-red-500/20" : undefined}
+                          className={
+                            invalid ? "border-red-300 focus:border-red-500 focus:ring-red-500/20" : undefined
+                          }
                         />
                         <p id={`${f.key}-help`} className="text-xs text-slate-500">
                           {f.help}
@@ -158,12 +222,21 @@ export default function SettingsPage() {
                         <Label htmlFor={t.key}>{t.label}</Label>
                         <p className="mt-0.5 text-xs text-slate-500">{t.help}</p>
                       </div>
-                      <Switch id={t.key} checked={form[t.key]} onCheckedChange={(v) => setForm({ ...form, [t.key]: v })} />
+                      <Switch
+                        id={t.key}
+                        checked={form[t.key]}
+                        onCheckedChange={(v) => setForm({ ...form, [t.key]: v })}
+                      />
                     </div>
                   ))}
                 </div>
                 <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" disabled={!dirty} onClick={() => settings.data && setForm(settings.data)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={!dirty}
+                    onClick={() => settings.data && setForm(settings.data)}
+                  >
                     Reset
                   </Button>
                   <Button type="submit" disabled={!dirty || !parsed?.success || save.isPending}>
@@ -181,9 +254,18 @@ export default function SettingsPage() {
               <CardTitle>Admin token</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <p className="text-sm text-slate-600">This server requires an admin token to change settings or delete campaigns. It is stored only in this browser.</p>
+              <p className="text-sm text-slate-600">
+                This server requires an admin token to change settings or delete campaigns. It is stored only
+                in this browser.
+              </p>
               <div className="flex gap-2">
-                <Input type="password" value={token} onChange={(e) => setToken(e.target.value)} aria-label="Admin token" autoComplete="off" />
+                <Input
+                  type="password"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  aria-label="Admin token"
+                  autoComplete="off"
+                />
                 <Button
                   variant="outline"
                   onClick={() => {

@@ -12,7 +12,11 @@ const num = (s: string): number => Number(s.replace(/[,\s]/g, ""));
 
 /** Parse "51-200", "1,001-5,000", "10001+", "500+", "200" into a range. */
 export function parseRange(raw: string | null | undefined): Range | null {
-  const s = (raw ?? "").toLowerCase().replace(/employees?/g, "").replace(/[–—]/g, "-").trim();
+  const s = (raw ?? "")
+    .toLowerCase()
+    .replace(/employees?/g, "")
+    .replace(/[–—]/g, "-")
+    .trim();
   if (!s) return null;
   let m = /^(\d[\d,\s]*)\s*-\s*(\d[\d,\s]*)$/.exec(s);
   if (m) {
@@ -82,19 +86,29 @@ export function checkSize(
 // ------------------------------------------------------------------ regions
 
 export type Region =
-  | "North America"
-  | "Latin America"
-  | "Europe"
-  | "Middle East"
-  | "Africa"
-  | "Asia"
-  | "Oceania";
+  "North America" | "Latin America" | "Europe" | "Middle East" | "Africa" | "Asia" | "Oceania";
 
 const COUNTRY_TABLE: Record<string, { region: Region[]; aliases?: string[] }> = {
-  "united states": { region: ["North America"], aliases: ["us", "usa", "u.s.", "u.s.a.", "united states of america", "america"] },
+  "united states": {
+    region: ["North America"],
+    aliases: ["us", "usa", "u.s.", "u.s.a.", "united states of america", "america"],
+  },
   canada: { region: ["North America"], aliases: ["ca"] },
   mexico: { region: ["North America", "Latin America"], aliases: ["méxico", "mx"] },
-  "united kingdom": { region: ["Europe"], aliases: ["uk", "u.k.", "great britain", "britain", "england", "scotland", "wales", "northern ireland", "gb"] },
+  "united kingdom": {
+    region: ["Europe"],
+    aliases: [
+      "uk",
+      "u.k.",
+      "great britain",
+      "britain",
+      "england",
+      "scotland",
+      "wales",
+      "northern ireland",
+      "gb",
+    ],
+  },
   ireland: { region: ["Europe"] },
   germany: { region: ["Europe"], aliases: ["deutschland", "de"] },
   france: { region: ["Europe"] },

@@ -7,7 +7,8 @@ import { templateCompanyInstructions, templateTitleInstructions } from "./prompt
  * local development without API keys. Generic: derives its keywords from whatever ICP it is given.
  */
 
-export type LlmTaskKind = "company_fit" | "title_fit" | "domain_check" | "icp_normalize" | "prompt_company" | "prompt_title";
+export type LlmTaskKind =
+  "company_fit" | "title_fit" | "domain_check" | "icp_normalize" | "prompt_company" | "prompt_title";
 
 const GENERIC = new Set(
   "and the for with from that this into firms firm companies company offering offer services service professional solutions solution business businesses provider providers based other more their them they help helps".split(
@@ -34,7 +35,13 @@ export function mockCompanyFit(items: CompanyPayload[], icp: IcpJson): string {
   const segs = segmentKeywords(icp);
   const results = items.map((c) => {
     if (c.size_check === "out_of_range" || c.location_check === "out_of_target")
-      return { id: c.id, fit: "no_fit", confidence: 0.9, segment: null, reason: "Firmographics outside target" };
+      return {
+        id: c.id,
+        fit: "no_fit",
+        confidence: 0.9,
+        segment: null,
+        reason: "Firmographics outside target",
+      };
     const industry = new Set(words(`${c.industry ?? ""} ${c.industry_tags ?? ""}`));
     const body = new Set(words(`${c.description ?? c.seo_description ?? ""} ${c.products ?? ""}`));
     if (industry.size === 0 && body.size === 0)
@@ -51,7 +58,9 @@ export function mockCompanyFit(items: CompanyPayload[], icp: IcpJson): string {
       fit: fit ? "fit" : "no_fit",
       confidence: fit ? 0.7 : 0.6,
       segment: fit ? best.name : null,
-      reason: fit ? `Mock: keyword overlap ${best.score} with ${best.name}` : "Mock: core business does not match segment",
+      reason: fit
+        ? `Mock: keyword overlap ${best.score} with ${best.name}`
+        : "Mock: core business does not match segment",
     };
   });
   return JSON.stringify({ results });
@@ -67,7 +76,9 @@ export function mockTitleFit(items: { id: string; title: string }[], icp: IcpJso
   }
   const results = items.map((it) => {
     const tw = new Set(titleWords(it.title));
-    const hit = EXCLUDE.test(it.title) ? undefined : targets.find((t) => t.kw.length > 0 && t.kw.every((k) => tw.has(k)));
+    const hit = EXCLUDE.test(it.title)
+      ? undefined
+      : targets.find((t) => t.kw.length > 0 && t.kw.every((k) => tw.has(k)));
     return hit
       ? { id: it.id, fit: "fit", tier: hit.tier, confidence: 0.75, reason: `Mock: matches ${hit.tier} title` }
       : { id: it.id, fit: "no_fit", tier: "none", confidence: 0.7, reason: "Mock: not a target function" };
@@ -91,7 +102,13 @@ function titleWords(t: string): string[] {
 }
 
 export function mockRespond(kind: LlmTaskKind, items: unknown[], icp: IcpJson | null): string {
-  const ctx: IcpJson = icp ?? { organization: "", seller_offering: "", seller_domain: "", best_fit_segments: [], segments: [] };
+  const ctx: IcpJson = icp ?? {
+    organization: "",
+    seller_offering: "",
+    seller_domain: "",
+    best_fit_segments: [],
+    segments: [],
+  };
   switch (kind) {
     case "company_fit":
       return mockCompanyFit(items as CompanyPayload[], ctx);
@@ -99,7 +116,11 @@ export function mockRespond(kind: LlmTaskKind, items: unknown[], icp: IcpJson | 
       return mockTitleFit(items as { id: string; title: string }[], ctx);
     case "domain_check":
       return JSON.stringify({
-        results: (items as { id: string }[]).map((i) => ({ id: i.id, match: false, reason: "Mock: no evidence" })),
+        results: (items as { id: string }[]).map((i) => ({
+          id: i.id,
+          match: false,
+          reason: "Mock: no evidence",
+        })),
       });
     case "icp_normalize":
       return "{}";

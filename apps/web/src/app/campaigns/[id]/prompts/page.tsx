@@ -7,12 +7,25 @@ import { Check, ChevronRight, Copy, Loader2, RefreshCw, RotateCcw, Save } from "
 import { toast } from "sonner";
 import type { CampaignStatus, PromptKind, PromptVersion, PromptsResponse } from "@roister/shared";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardContent, CardHeader, CardTitle, Dialog, NativeSelect, Skeleton } from "@/components/ui/primitives";
+import {
+  Badge,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Dialog,
+  NativeSelect,
+  Skeleton,
+} from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { errorMessage, keys, useCampaignAction, useProgress } from "@/lib/queries";
 import { cn, fmtDateTime, isActive } from "@/lib/utils";
 
-const SOURCE_LABEL: Record<PromptVersion["source"], string> = { auto: "Generated", edited: "Edited", template_fallback: "Template" };
+const SOURCE_LABEL: Record<PromptVersion["source"], string> = {
+  auto: "Generated",
+  edited: "Edited",
+  template_fallback: "Template",
+};
 
 export default function PromptsPage() {
   const { id } = useParams<{ id: string }>();
@@ -24,7 +37,8 @@ export default function PromptsPage() {
     queryKey: keys.prompts(id),
     queryFn: () => api.prompts(id),
     // Prompts appear a few seconds after the ICP upload; poll until both exist.
-    refetchInterval: (q) => (!q.state.data?.companyFit.current || !q.state.data?.titleFit.current || icpBusy ? 2_000 : false),
+    refetchInterval: (q) =>
+      !q.state.data?.companyFit.current || !q.state.data?.titleFit.current || icpBusy ? 2_000 : false,
   });
   const [confirmRegen, setConfirmRegen] = useState(false);
 
@@ -36,14 +50,21 @@ export default function PromptsPage() {
   });
 
   const data = prompts.data;
-  const running = !!p && ["running", "queued"].includes(p.status) && ["company_fit", "title_fit"].includes(p.stage);
+  const running =
+    !!p && ["running", "queued"].includes(p.status) && ["company_fit", "title_fit"].includes(p.stage);
 
   return (
     <div className="space-y-5">
       {p?.status === "awaiting_prompt_review" && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
-          <span className="flex-1">Scoring is waiting for your review. Edit and save the prompts if needed, then approve.</span>
-          <Button size="sm" onClick={() => action.mutate({ id, action: "approve" })} disabled={action.isPending}>
+          <span className="flex-1">
+            Scoring is waiting for your review. Edit and save the prompts if needed, then approve.
+          </span>
+          <Button
+            size="sm"
+            onClick={() => action.mutate({ id, action: "approve" })}
+            disabled={action.isPending}
+          >
             <Check /> Approve &amp; start scoring
           </Button>
         </div>
@@ -51,10 +72,17 @@ export default function PromptsPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">
-          Prompts are generated from the ICP. Edit the instructions; the output contract below each prompt is fixed so results stay machine-readable.
+          Prompts are generated from the ICP. Edit the instructions; the output contract below each prompt is
+          fixed so results stay machine-readable.
         </p>
-        <Button variant="outline" size="sm" onClick={() => setConfirmRegen(true)} disabled={regenerate.isPending || running || icpBusy}>
-          {regenerate.isPending || icpBusy ? <Loader2 className="animate-spin" /> : <RefreshCw />} Regenerate from ICP
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => setConfirmRegen(true)}
+          disabled={regenerate.isPending || running || icpBusy}
+        >
+          {regenerate.isPending || icpBusy ? <Loader2 className="animate-spin" /> : <RefreshCw />} Regenerate
+          from ICP
         </Button>
       </div>
 
@@ -65,8 +93,22 @@ export default function PromptsPage() {
         </div>
       ) : (
         <div className="grid gap-5 xl:grid-cols-2">
-          <PromptCard id={id} kind="company_fit" title="Company-Fit Prompt" block={data.companyFit} usedId={data.usedByFinalList.companyPromptId} status={p?.status} />
-          <PromptCard id={id} kind="title_fit" title="Title-Fit Prompt" block={data.titleFit} usedId={data.usedByFinalList.titlePromptId} status={p?.status} />
+          <PromptCard
+            id={id}
+            kind="company_fit"
+            title="Company-Fit Prompt"
+            block={data.companyFit}
+            usedId={data.usedByFinalList.companyPromptId}
+            status={p?.status}
+          />
+          <PromptCard
+            id={id}
+            kind="title_fit"
+            title="Title-Fit Prompt"
+            block={data.titleFit}
+            usedId={data.usedByFinalList.titlePromptId}
+            status={p?.status}
+          />
         </div>
       )}
 
@@ -122,7 +164,11 @@ function PromptCard({
 
   // Load the server's current version when it changes (and the user has not started editing a different one).
   useEffect(() => {
-    if (current && current.id !== base && (text === "" || text === block.history.find((h) => h.id === base)?.instructions)) {
+    if (
+      current &&
+      current.id !== base &&
+      (text === "" || text === block.history.find((h) => h.id === base)?.instructions)
+    ) {
       setText(current.instructions);
       setBase(current.id);
     }
@@ -247,7 +293,9 @@ function PromptCard({
               {tooShort && <span className="text-xs text-red-600">At least 20 characters</span>}
             </div>
             {differsFromUsed && !dirty ? (
-              <p className="text-xs text-amber-700">This version differs from the one used for the current results. Re-run to apply it.</p>
+              <p className="text-xs text-amber-700">
+                This version differs from the one used for the current results. Re-run to apply it.
+              </p>
             ) : null}
           </>
         )}

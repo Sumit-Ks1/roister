@@ -201,7 +201,10 @@ function splitHeadline(s: string): [string, string] | null {
 }
 
 const trimPunct = (s: string): string =>
-  s.replace(/^[\s,.;:|&/–—-]+/, "").replace(/[\s,.;:|&/–—-]+$/, "").trim();
+  s
+    .replace(/^[\s,.;:|&/–—-]+/, "")
+    .replace(/[\s,.;:|&/–—-]+$/, "")
+    .trim();
 
 export function cleanCompanyName(raw: string | null | undefined): string {
   const original = collapse(raw ?? "");

@@ -75,7 +75,7 @@ const LABEL_ALIASES: Record<string, string> = {
   "SECONDARY TITLES": "SECONDARY BUYER TITLES",
   "POSITIVE SIGNALS": "POSITIVE FIT SIGNALS",
   "NEGATIVE SIGNALS": "NEGATIVE FIT SIGNALS",
-  "DISQUALIFIERS": "DISQUALIFYING SIGNALS",
+  DISQUALIFIERS: "DISQUALIFYING SIGNALS",
 };
 
 const ALL_LABELS = new Set<string>([...ORG_LABELS, ...SEGMENT_LABELS]);
@@ -108,7 +108,11 @@ function toItems(lines: string[]): string[] {
     const l = stripBullet(raw);
     if (!l) continue;
     const prev = items[items.length - 1];
-    if (prev !== undefined && !bulleted && (/^[a-z(&]/.test(l) || /[,&]$/.test(prev) || /\b(and|or|of|the|to)$/i.test(prev)))
+    if (
+      prev !== undefined &&
+      !bulleted &&
+      (/^[a-z(&]/.test(l) || /[,&]$/.test(prev) || /\b(and|or|of|the|to)$/i.test(prev))
+    )
       items[items.length - 1] = `${prev} ${l}`;
     else items.push(l);
   }
@@ -116,12 +120,7 @@ function toItems(lines: string[]): string[] {
 }
 
 const joinText = (lines: string[]): string =>
-  lines
-    .map(stripBullet)
-    .filter(Boolean)
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
+  lines.map(stripBullet).filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
 
 const splitList = (lines: string[]): string[] =>
   joinText(lines)
@@ -218,16 +217,24 @@ export function parseIcpText(text: string): ParsedIcp {
 }
 
 function parseRangeItem(s: string): { min: number; max: number | null }[] {
-  const t = s.replace(/[–—]/g, "-").replace(/employees?/i, "").trim();
+  const t = s
+    .replace(/[–—]/g, "-")
+    .replace(/employees?/i, "")
+    .trim();
   let m = /^(\d[\d,]*)\s*-\s*(\d[\d,]*)$/.exec(t);
-  if (m) return [{ min: Number((m[1] ?? "").replace(/,/g, "")), max: Number((m[2] ?? "").replace(/,/g, "")) }];
+  if (m)
+    return [{ min: Number((m[1] ?? "").replace(/,/g, "")), max: Number((m[2] ?? "").replace(/,/g, "")) }];
   m = /^(\d[\d,]*)\s*\+$/.exec(t);
   if (m) return [{ min: Number((m[1] ?? "").replace(/,/g, "")), max: null }];
   return [];
 }
 
 const nonEmpty = (v: unknown): boolean =>
-  Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim().length > 0 : v !== null && v !== undefined;
+  Array.isArray(v)
+    ? v.length > 0
+    : typeof v === "string"
+      ? v.trim().length > 0
+      : v !== null && v !== undefined;
 
 /**
  * Merge rule: values the deterministic parser found win over the LLM for labelled fields; the LLM fills gaps

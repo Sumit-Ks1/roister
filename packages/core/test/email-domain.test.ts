@@ -107,8 +107,12 @@ describe("registrable domains", () => {
     expect(registrableDomain("192.168.0.1")).toBeNull();
   });
   it("company key prefers website, then non-personal email domain, then name", () => {
-    expect(companyKeyFor({ companyDomain: "acme.com", emailDomain: "acme.io", companyName: "Acme" })).toBe("acme.com");
-    expect(companyKeyFor({ companyDomain: null, emailDomain: "filtec.com", companyName: "FILTEC" })).toBe("filtec.com");
+    expect(companyKeyFor({ companyDomain: "acme.com", emailDomain: "acme.io", companyName: "Acme" })).toBe(
+      "acme.com",
+    );
+    expect(companyKeyFor({ companyDomain: null, emailDomain: "filtec.com", companyName: "FILTEC" })).toBe(
+      "filtec.com",
+    );
     expect(companyKeyFor({ companyDomain: null, emailDomain: "gmail.com", companyName: "Acme, Inc." })).toBe(
       "name:acme inc",
     );
@@ -149,10 +153,14 @@ describe("matchEmailDomain tiers", () => {
     expect(m("fset.ca", "fset.inc", "FSET").tier).toBe("variant_match");
   });
   it("T3 strong name variants from the sample", () => {
-    expect(m("certifiedpower.com", "certifiedpowersolutions.com", "Certified Power Solutions").tier).toBe("variant_match");
+    expect(m("certifiedpower.com", "certifiedpowersolutions.com", "Certified Power Solutions").tier).toBe(
+      "variant_match",
+    );
     expect(m("insourcess.com", "insource.solutions", "InSource Solutions Group").tier).toBe("variant_match");
     expect(m("adapttechteam.com", "go.adapttechnology.com", "ADAPT Technology").tier).toBe("variant_match");
-    expect(m("johnsbrothers.com", "johnsbrotherssecurity.com", "Johns Brothers Security").tier).toBe("variant_match");
+    expect(m("johnsbrothers.com", "johnsbrotherssecurity.com", "Johns Brothers Security").tier).toBe(
+      "variant_match",
+    );
     expect(m("gstes.com", "gstinc.com", "Golden Star Technology Inc (GST)").tier).toBe("variant_match");
     expect(m("santoniworldwide.com", "santoniservices.com", "Santoni").tier).toBe("variant_match");
     expect(m("oneaffiniti.com", "extu.com", "OneAffiniti").tier).toBe("variant_match");

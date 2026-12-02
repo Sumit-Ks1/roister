@@ -55,7 +55,10 @@ describe("ICP label parser (sample PDF text)", () => {
     expect(s.secondary_titles).toEqual(["VP of Strategy", "Sales Manager"]);
     expect(s.positive_signals).toEqual(["Goal to cut costs.", "Expanding sales efforts."]);
     expect(s.negative_signals).toEqual(["Growing in-house SDRs.", "Moved to a new platform."]);
-    expect(s.disqualifying_signals).toEqual(["No budget for tech investments.", "Relies solely on inbound marketing."]);
+    expect(s.disqualifying_signals).toEqual([
+      "No budget for tech investments.",
+      "Relies solely on inbound marketing.",
+    ]);
     expect(found).toContain("HEADCOUNT");
     expect(icpIsUsable(icp)).toBe(true);
   });
@@ -104,7 +107,15 @@ describe("prompt templates", () => {
   const icp = parseIcpText(text).icp;
   it("company template contains the required sections", () => {
     const t = templateCompanyInstructions(icp);
-    for (const s of ["SELLER CONTEXT", "TARGET SEGMENT", "NOT IN SEGMENT", "FIRMOGRAPHIC", "SIGNALS", "INSUFFICIENT DATA", "WORKED EXAMPLES"])
+    for (const s of [
+      "SELLER CONTEXT",
+      "TARGET SEGMENT",
+      "NOT IN SEGMENT",
+      "FIRMOGRAPHIC",
+      "SIGNALS",
+      "INSUFFICIENT DATA",
+      "WORKED EXAMPLES",
+    ])
       expect(t).toContain(s);
     expect(t).toContain("51-100, 101-200");
   });
@@ -130,12 +141,18 @@ describe("LLM output parsing", () => {
     expect(r.valid.get("a")?.fit).toBe("fit");
   });
   it("fenced JSON with prose", () => {
-    const r = parseResults("Sure!\n```json\n" + JSON.stringify({ results: [ok] }) + "\n```", ["a"], CompanyResultSchema);
+    const r = parseResults(
+      "Sure!\n```json\n" + JSON.stringify({ results: [ok] }) + "\n```",
+      ["a"],
+      CompanyResultSchema,
+    );
     expect(r.valid.size).toBe(1);
   });
   it("partial / missing ids / invalid items", () => {
     const r = parseResults(
-      JSON.stringify({ results: [ok, { id: "b", fit: "maybe" }, { id: "zzz", fit: "fit", confidence: 1, reason: "" }] }),
+      JSON.stringify({
+        results: [ok, { id: "b", fit: "maybe" }, { id: "zzz", fit: "fit", confidence: 1, reason: "" }],
+      }),
       ["a", "b", "c"],
       CompanyResultSchema,
     );
@@ -156,7 +173,11 @@ describe("LLM output parsing", () => {
     expect(extractJson('prefix {"a": "}"} suffix')).toEqual({ a: "}" });
   });
   it("domain adjudication schema", () => {
-    const r = parseResults('{"results":[{"id":"1","match":"true","reason":"rebrand"}]}', ["1"], DomainResultSchema);
+    const r = parseResults(
+      '{"results":[{"id":"1","match":"true","reason":"rebrand"}]}',
+      ["1"],
+      DomainResultSchema,
+    );
     expect(r.valid.get("1")?.match).toBe(true);
   });
 });
@@ -183,7 +204,12 @@ describe("mock LLM", () => {
       mockRespond(
         "company_fit",
         [
-          { id: "1", industry: "market research", description: "We provide market research and consulting", size_check: "in_range" },
+          {
+            id: "1",
+            industry: "market research",
+            description: "We provide market research and consulting",
+            size_check: "in_range",
+          },
           { id: "2", industry: "market research", size_check: "out_of_range" },
           { id: "3", industry: "truck transportation", description: "Freight hauling" },
         ],

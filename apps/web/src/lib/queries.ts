@@ -19,7 +19,8 @@ export const keys = {
   meta: ["meta"] as const,
 };
 
-export const errorMessage = (e: unknown): string => (e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong");
+export const errorMessage = (e: unknown): string =>
+  e instanceof ApiError || e instanceof Error ? e.message : "Something went wrong";
 
 export function useCampaigns() {
   return useQuery({
@@ -51,7 +52,11 @@ export function useCampaign(id: string) {
 export function useCampaignAction() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (a: { id: string; action: "start" | "pause" | "resume" | "cancel" | "delete" | "approve" } | { id: string; action: "rerun"; from: RerunStage }) => {
+    mutationFn: async (
+      a:
+        | { id: string; action: "start" | "pause" | "resume" | "cancel" | "delete" | "approve" }
+        | { id: string; action: "rerun"; from: RerunStage },
+    ) => {
       switch (a.action) {
         case "start":
           return api.start(a.id);
@@ -74,7 +79,13 @@ export function useCampaignAction() {
       if (a.action !== "pause" && a.action !== "resume") return;
       await qc.cancelQueries({ queryKey: keys.progress(a.id) });
       qc.setQueryData(keys.progress(a.id), (old: Awaited<ReturnType<typeof api.progress>> | undefined) =>
-        old ? { ...old, pauseRequested: a.action === "pause", status: a.action === "resume" ? "running" : old.status } : old,
+        old
+          ? {
+              ...old,
+              pauseRequested: a.action === "pause",
+              status: a.action === "resume" ? "running" : old.status,
+            }
+          : old,
       );
     },
     onSuccess: (_d, a) => {

@@ -68,18 +68,40 @@ export function evaluateGates(
   enabled: boolean,
 ): GateOutcome & { payloadFacts: Pick<CompanyPayload, "size_check" | "location_check" | "hq_country"> } {
   const size = checkSize(field(row, map, "companyEmployeeCount"), field(row, map, "companySize"), cfg.ranges);
-  const loc = checkLocation(field(row, map, "companyCountry"), field(row, map, "companyLocation"), cfg.targets);
+  const loc = checkLocation(
+    field(row, map, "companyCountry"),
+    field(row, map, "companyLocation"),
+    cfg.targets,
+  );
   const facts = {
     size_check: size.result,
     location_check: loc.result,
     hq_country: field(row, map, "companyCountry") || loc.country || undefined,
   };
   if (!enabled)
-    return { result: "pass", reason: "gates disabled", sizeCheck: size.result, locationCheck: loc.result, payloadFacts: facts };
+    return {
+      result: "pass",
+      reason: "gates disabled",
+      sizeCheck: size.result,
+      locationCheck: loc.result,
+      payloadFacts: facts,
+    };
   if (size.result === "out_of_range")
-    return { result: "fail", reason: `Headcount: ${size.detail}`, sizeCheck: size.result, locationCheck: loc.result, payloadFacts: facts };
+    return {
+      result: "fail",
+      reason: `Headcount: ${size.detail}`,
+      sizeCheck: size.result,
+      locationCheck: loc.result,
+      payloadFacts: facts,
+    };
   if (loc.result === "out_of_target")
-    return { result: "fail", reason: `Location: ${loc.detail}`, sizeCheck: size.result, locationCheck: loc.result, payloadFacts: facts };
+    return {
+      result: "fail",
+      reason: `Location: ${loc.detail}`,
+      sizeCheck: size.result,
+      locationCheck: loc.result,
+      payloadFacts: facts,
+    };
   const unknown = size.result === "unknown" || loc.result === "unknown";
   return {
     result: unknown ? "defer" : "pass",

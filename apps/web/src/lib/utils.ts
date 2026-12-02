@@ -13,7 +13,12 @@ export function fmtDate(iso: string): string {
 }
 
 export function fmtDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export function fmtDuration(seconds: number | null | undefined): string {
@@ -30,5 +35,11 @@ export function fmtBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export const ACTIVE_STATUSES: CampaignStatus[] = ["uploading", "queued", "running", "waiting_for_quota", "awaiting_prompt_review"];
+export const ACTIVE_STATUSES: CampaignStatus[] = [
+  "uploading",
+  "queued",
+  "running",
+  "waiting_for_quota",
+  "awaiting_prompt_review",
+];
 export const isActive = (s: CampaignStatus | undefined): boolean => !!s && ACTIVE_STATUSES.includes(s);

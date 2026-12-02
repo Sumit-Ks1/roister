@@ -37,13 +37,23 @@ export default function CampaignLayout({ children }: { children: React.ReactNode
     );
   }
 
-  const canPause = p && (["queued", "waiting_for_quota", "awaiting_prompt_review"].includes(p.status) || (p.status === "running" && !p.pauseRequested));
-  const canResume = p && (p.status === "paused" || (p.status === "failed" && p.stage !== "import") || (p.status === "running" && p.pauseRequested));
+  const canPause =
+    p &&
+    (["queued", "waiting_for_quota", "awaiting_prompt_review"].includes(p.status) ||
+      (p.status === "running" && !p.pauseRequested));
+  const canResume =
+    p &&
+    (p.status === "paused" ||
+      (p.status === "failed" && p.stage !== "import") ||
+      (p.status === "running" && p.pauseRequested));
   const canCancel = p && !["completed", "cancelled", "draft"].includes(p.status);
 
   return (
     <>
-      <Link href="/campaigns" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900">
+      <Link
+        href="/campaigns"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900"
+      >
         <ArrowLeft className="h-4 w-4" /> Campaigns
       </Link>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -70,12 +80,18 @@ export default function CampaignLayout({ children }: { children: React.ReactNode
               </Button>
             )}
             {canCancel && (
-              <Button variant="ghost" className="text-red-600 hover:bg-red-50" onClick={() => setConfirmCancel(true)}>
+              <Button
+                variant="ghost"
+                className="text-red-600 hover:bg-red-50"
+                onClick={() => setConfirmCancel(true)}
+              >
                 <Square /> Cancel
               </Button>
             )}
             {p.status === "completed" && (
-              <Button onClick={() => download(exportUrl(id)).catch((e: unknown) => toast.error(errorMessage(e)))}>
+              <Button
+                onClick={() => download(exportUrl(id)).catch((e: unknown) => toast.error(errorMessage(e)))}
+              >
                 <Download /> Export CSV
               </Button>
             )}
@@ -83,7 +99,10 @@ export default function CampaignLayout({ children }: { children: React.ReactNode
         ) : null}
       </div>
 
-      <nav aria-label="Campaign sections" className="mb-6 flex gap-1 overflow-x-auto border-b border-slate-200">
+      <nav
+        aria-label="Campaign sections"
+        className="mb-6 flex gap-1 overflow-x-auto border-b border-slate-200"
+      >
         {tabs.map((t) => {
           const active = t.label === "Overview" ? path === t.href : path?.startsWith(t.href);
           return (
@@ -93,7 +112,9 @@ export default function CampaignLayout({ children }: { children: React.ReactNode
               aria-current={active ? "page" : undefined}
               className={cn(
                 "-mb-px whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium transition-colors",
-                active ? "border-blue-600 text-blue-700" : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900",
+                active
+                  ? "border-blue-600 text-blue-700"
+                  : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900",
               )}
             >
               {t.label}

@@ -49,7 +49,8 @@ const TOKEN_KEY = "roister-admin-token";
 /** Optional ADMIN_TOKEN (only needed when the API sets one): kept in this browser only. */
 export const adminToken = {
   get: (): string => (typeof window === "undefined" ? "" : (window.localStorage.getItem(TOKEN_KEY) ?? "")),
-  set: (v: string) => (v ? window.localStorage.setItem(TOKEN_KEY, v) : window.localStorage.removeItem(TOKEN_KEY)),
+  set: (v: string) =>
+    v ? window.localStorage.setItem(TOKEN_KEY, v) : window.localStorage.removeItem(TOKEN_KEY),
 };
 const authHeaders = (): Record<string, string> => {
   const t = adminToken.get();
@@ -71,7 +72,11 @@ async function request<T>(path: string, init: RequestInit & { raw?: boolean } = 
     try {
       const res = await fetch(`${API_URL}${path}`, {
         ...init,
-        headers: { ...(init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...authHeaders(), ...init.headers },
+        headers: {
+          ...(init.body && !(init.body instanceof FormData) ? { "Content-Type": "application/json" } : {}),
+          ...authHeaders(),
+          ...init.headers,
+        },
       });
       clearTimeout(timer);
       if (RETRYABLE.has(res.status) && Date.now() < deadline) {
@@ -121,26 +126,33 @@ export const api = {
   pause: (id: string) => request<{ ok: true }>(`/campaigns/${id}/pause`, { method: "POST" }),
   resume: (id: string) => request<{ ok: true }>(`/campaigns/${id}/resume`, { method: "POST" }),
   cancel: (id: string) => request<{ ok: true }>(`/campaigns/${id}/cancel`, { method: "POST" }),
-  rerun: (id: string, fromStage: RerunStage) => request<{ ok: true }>(`/campaigns/${id}/rerun`, { method: "POST", ...json({ fromStage }) }),
+  rerun: (id: string, fromStage: RerunStage) =>
+    request<{ ok: true }>(`/campaigns/${id}/rerun`, { method: "POST", ...json({ fromStage }) }),
   remove: (id: string) => request<void>(`/campaigns/${id}`, { method: "DELETE" }),
   prompts: (id: string) => request<PromptsResponse>(`/campaigns/${id}/prompts`),
   savePrompt: (id: string, kind: PromptKind, instructions: string) =>
     request<{ id: string }>(`/campaigns/${id}/prompts/${kind}`, { method: "PUT", ...json({ instructions }) }),
-  regeneratePrompts: (id: string) => request<{ ok: true }>(`/campaigns/${id}/prompts/regenerate`, { method: "POST" }),
-  approvePrompts: (id: string) => request<{ ok: true }>(`/campaigns/${id}/prompts/approve`, { method: "POST" }),
+  regeneratePrompts: (id: string) =>
+    request<{ ok: true }>(`/campaigns/${id}/prompts/regenerate`, { method: "POST" }),
+  approvePrompts: (id: string) =>
+    request<{ ok: true }>(`/campaigns/${id}/prompts/approve`, { method: "POST" }),
   leads: (id: string, qs: string) => request<Paged<LeadRow>>(`/campaigns/${id}/leads?${qs}`),
   lead: (id: string, leadId: string) => request<LeadDetail>(`/campaigns/${id}/leads/${leadId}`),
   importErrors: (id: string) => request<{ items: ImportErrorRow[] }>(`/campaigns/${id}/import-errors`),
   icpParsed: (id: string) =>
-    request<{ status: string; error: string | null; icpText: string | null; icpJson: Record<string, unknown> | null }>(
-      `/campaigns/${id}/files/icp-parsed`,
-    ),
+    request<{
+      status: string;
+      error: string | null;
+      icpText: string | null;
+      icpJson: Record<string, unknown> | null;
+    }>(`/campaigns/${id}/files/icp-parsed`),
   settings: () => request<Settings>("/settings"),
   saveSettings: (s: Settings) => request<Settings>("/settings", { method: "PUT", ...json(s) }),
   wake: () => request<{ ok: boolean }>("/healthz"),
 };
 
-export const exportUrl = (id: string, qs = "") => `${API_URL}/campaigns/${id}/export.csv${qs ? `?${qs}` : ""}`;
+export const exportUrl = (id: string, qs = "") =>
+  `${API_URL}/campaigns/${id}/export.csv${qs ? `?${qs}` : ""}`;
 export const fileUrl = (id: string, file: "icp" | "source.csv") => `${API_URL}/campaigns/${id}/files/${file}`;
 
 /** Multipart upload straight to the API (never through Vercel) with progress events. */
@@ -167,7 +179,13 @@ export function uploadFile(
         resolve(body);
       } else {
         const err = (body as { error?: { code?: string; message?: string } } | null)?.error;
-        reject(new ApiError(xhr.status, err?.code ?? "upload_failed", err?.message ?? `Upload failed (${xhr.status})`));
+        reject(
+          new ApiError(
+            xhr.status,
+            err?.code ?? "upload_failed",
+            err?.message ?? `Upload failed (${xhr.status})`,
+          ),
+        );
       }
     };
     xhr.onerror = () => reject(new ApiError(0, "network_error", "Upload failed: network error"));

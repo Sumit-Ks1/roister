@@ -12,7 +12,10 @@ import {
   parseTargetLocations,
 } from "../src";
 
-const ICP = [{ min: 51, max: 100 }, { min: 101, max: 200 }];
+const ICP = [
+  { min: 51, max: 100 },
+  { min: 101, max: 200 },
+];
 
 describe("parseRange / parseHeadcountRanges", () => {
   it("parses buckets", () => {
@@ -58,9 +61,9 @@ describe("region mapping", () => {
     expect(canonicalCountry("U.S.")).toBe("united states");
     expect(canonicalCountry("UK")).toBe("united kingdom");
     expect(canonicalCountry("Atlantis")).toBeNull();
-    expect(countryFromLocation("2963 Gulf to Bay Blvd, Suite 120, Clearwater, Florida, United States, 33759")).toBe(
-      "united states",
-    );
+    expect(
+      countryFromLocation("2963 Gulf to Bay Blvd, Suite 120, Clearwater, Florida, United States, 33759"),
+    ).toBe("united states");
   });
   it.each([
     ["United States", "", "in_target"],
@@ -82,7 +85,9 @@ describe("region mapping", () => {
     expect(checkLocation("India", "", parseTargetLocations(["Global"])).result).toBe("unknown");
     expect(parseTargetLocations(["Germany"]).global).toBe(false);
     expect(checkLocation("Germany", "", parseTargetLocations(["DACH"])).result).toBe("in_target");
-    expect(checkLocation("United States", "", parseTargetLocations(["US & Canada"])).result).toBe("in_target");
+    expect(checkLocation("United States", "", parseTargetLocations(["US & Canada"])).result).toBe(
+      "in_target",
+    );
   });
 });
 
@@ -104,7 +109,14 @@ describe("normalizeTitle", () => {
 
 describe("column mapping", () => {
   it("maps the sample headers and aliases case-insensitively", () => {
-    const m = mapColumns(["\uFEFFFirst Name", "Title", "Organization", "Email", "Company Name", "Company Website"]);
+    const m = mapColumns([
+      "\uFEFFFirst Name",
+      "Title",
+      "Organization",
+      "Email",
+      "Company Name",
+      "Company Website",
+    ]);
     expect(m.email).toBe("Email");
     expect(m.companyName).toBe("Company Name");
     expect(m.organization).toBe("Organization");

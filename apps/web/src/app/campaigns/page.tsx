@@ -6,7 +6,17 @@ import { useState } from "react";
 import { Download, Eye, MoreHorizontal, Pause, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
 import type { CampaignListItem } from "@roister/shared";
 import { Button } from "@/components/ui/button";
-import { Card, Dialog, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, ProgressBar, Skeleton } from "@/components/ui/primitives";
+import {
+  Card,
+  Dialog,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+  ProgressBar,
+  Skeleton,
+} from "@/components/ui/primitives";
 import { PageTitle, StatusPill } from "@/components/shell";
 import { download, exportUrl } from "@/lib/api";
 import { errorMessage, useCampaignAction, useCampaigns } from "@/lib/queries";
@@ -70,7 +80,9 @@ export default function CampaignsPage() {
                   <td colSpan={6} className="px-5 py-16 text-center">
                     <div className="mx-auto max-w-sm">
                       <p className="font-medium text-slate-900">No campaigns yet</p>
-                      <p className="mt-1 text-slate-500">Create a campaign, upload a leads CSV and an ICP PDF, and roister qualifies the list.</p>
+                      <p className="mt-1 text-slate-500">
+                        Create a campaign, upload a leads CSV and an ICP PDF, and roister qualifies the list.
+                      </p>
                       <Button asChild className="mt-4">
                         <Link href="/campaigns/new">
                           <Plus /> Create Campaign
@@ -81,15 +93,27 @@ export default function CampaignsPage() {
                 </tr>
               )}
               {data?.items.map((c) => (
-                <tr key={c.id} className="cursor-pointer hover:bg-slate-50" onClick={() => router.push(`/campaigns/${c.id}`)}>
+                <tr
+                  key={c.id}
+                  className="cursor-pointer hover:bg-slate-50"
+                  onClick={() => router.push(`/campaigns/${c.id}`)}
+                >
                   <td className="px-5 py-3.5 font-medium text-slate-900">
-                    <Link href={`/campaigns/${c.id}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
+                    <Link
+                      href={`/campaigns/${c.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="hover:underline"
+                    >
                       {c.name}
                     </Link>
-                    {isActive(c.status) && c.progress > 0 ? <ProgressBar value={c.progress} className="mt-1.5 h-1 max-w-48" /> : null}
+                    {isActive(c.status) && c.progress > 0 ? (
+                      <ProgressBar value={c.progress} className="mt-1.5 h-1 max-w-48" />
+                    ) : null}
                   </td>
                   <td className="px-5 py-3.5 text-right tabular-nums text-slate-700">{fmt(c.totalLeads)}</td>
-                  <td className="px-5 py-3.5 text-right tabular-nums text-slate-700">{c.status === "completed" ? fmt(c.finalQualified) : "—"}</td>
+                  <td className="px-5 py-3.5 text-right tabular-nums text-slate-700">
+                    {c.status === "completed" ? fmt(c.finalQualified) : "—"}
+                  </td>
                   <td className="px-5 py-3.5">
                     <StatusPill status={c.status} />
                   </td>
@@ -105,7 +129,9 @@ export default function CampaignsPage() {
                         <MenuItem onSelect={() => router.push(`/campaigns/${c.id}`)}>
                           <Eye /> Open
                         </MenuItem>
-                        {["running", "queued", "waiting_for_quota", "awaiting_prompt_review"].includes(c.status) && (
+                        {["running", "queued", "waiting_for_quota", "awaiting_prompt_review"].includes(
+                          c.status,
+                        ) && (
                           <MenuItem onSelect={() => action.mutate({ id: c.id, action: "pause" })}>
                             <Pause /> Pause
                           </MenuItem>
@@ -115,12 +141,20 @@ export default function CampaignsPage() {
                             <Play /> Resume
                           </MenuItem>
                         )}
-                        <MenuItem disabled={!["completed", "paused", "failed", "cancelled"].includes(c.status) || c.totalLeads === 0} onSelect={() => setToRerun(c)}>
+                        <MenuItem
+                          disabled={
+                            !["completed", "paused", "failed", "cancelled"].includes(c.status) ||
+                            c.totalLeads === 0
+                          }
+                          onSelect={() => setToRerun(c)}
+                        >
                           <RotateCcw /> Re-run…
                         </MenuItem>
                         <MenuItem
                           disabled={c.status !== "completed"}
-                          onSelect={() => download(exportUrl(c.id)).catch((e: unknown) => toast.error(errorMessage(e)))}
+                          onSelect={() =>
+                            download(exportUrl(c.id)).catch((e: unknown) => toast.error(errorMessage(e)))
+                          }
                         >
                           <Download /> Export CSV
                         </MenuItem>
@@ -144,7 +178,8 @@ export default function CampaignsPage() {
         title="Delete campaign?"
         description={
           <>
-            <strong>{toDelete?.name}</strong> and all of its leads, prompts and results will be permanently deleted.
+            <strong>{toDelete?.name}</strong> and all of its leads, prompts and results will be permanently
+            deleted.
           </>
         }
         footer={

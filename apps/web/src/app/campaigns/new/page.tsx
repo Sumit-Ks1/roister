@@ -33,7 +33,7 @@ interface CsvPreview {
 
 /** Parse only the first few rows in the browser to check columns before uploading anything. */
 async function previewCsv(file: File): Promise<CsvPreview> {
-  // The first 256 KB is plenty for a header + 5 rows and keeps 100 MB files instant.
+  // The first 256 KB is plenty for a header + 5 rows and keeps very large files instant.
   const text = await file.slice(0, 256 * 1024).text();
   const { data } = Papa.parse<string[]>(text, { preview: 6, skipEmptyLines: true });
   const rows = data.slice();
@@ -71,7 +71,8 @@ export default function NewCampaignPage() {
     setCsvError(null);
     if (!csv) return;
     if (!/\.csv$/i.test(csv.name)) return setCsvError("The leads file must be a .csv");
-    if (csv.size > CSV_MAX_BYTES) return setCsvError(`File is ${fmtBytes(csv.size)}; the limit is ${fmtBytes(CSV_MAX_BYTES)}`);
+    if (csv.size > CSV_MAX_BYTES)
+      return setCsvError(`File is ${fmtBytes(csv.size)}; the limit is ${fmtBytes(CSV_MAX_BYTES)}`);
     if (csv.size === 0) return setCsvError("The file is empty");
     let alive = true;
     previewCsv(csv)
@@ -79,7 +80,8 @@ export default function NewCampaignPage() {
         if (!alive) return;
         setPreview(p);
         if (p.headers.length === 0) setCsvError("No header row found");
-        else if (p.missing.length) setCsvError(`Missing required column${p.missing.length > 1 ? "s" : ""}: ${p.missing.join(", ")}`);
+        else if (p.missing.length)
+          setCsvError(`Missing required column${p.missing.length > 1 ? "s" : ""}: ${p.missing.join(", ")}`);
       })
       .catch(() => alive && setCsvError("Could not read this CSV"));
     return () => {
@@ -91,7 +93,8 @@ export default function NewCampaignPage() {
     setIcpError(null);
     if (!icp) return;
     if (!/\.pdf$/i.test(icp.name) && icp.type !== "application/pdf") setIcpError("The ICP must be a PDF");
-    else if (icp.size > PDF_MAX_BYTES) setIcpError(`File is ${fmtBytes(icp.size)}; the limit is ${fmtBytes(PDF_MAX_BYTES)}`);
+    else if (icp.size > PDF_MAX_BYTES)
+      setIcpError(`File is ${fmtBytes(icp.size)}; the limit is ${fmtBytes(PDF_MAX_BYTES)}`);
   }, [icp]);
 
   const canSubmit = !busy && name.trim().length > 0 && !!csv && !!icp && !csvError && !icpError && !!preview;
@@ -138,7 +141,10 @@ export default function NewCampaignPage() {
 
   return (
     <>
-      <Link href="/campaigns" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900">
+      <Link
+        href="/campaigns"
+        className="mb-3 inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900"
+      >
         <ArrowLeft className="h-4 w-4" /> Campaigns
       </Link>
       <PageTitle>New Campaign</PageTitle>
@@ -174,8 +180,8 @@ export default function NewCampaignPage() {
                   {preview.missingRecommended.length > 0 && (
                     <p className="mb-2 flex items-center gap-1.5 text-xs text-amber-700">
                       <AlertTriangle className="h-3.5 w-3.5" />
-                      Recommended column{preview.missingRecommended.length > 1 ? "s" : ""} missing: {preview.missingRecommended.join(", ")} — results may be less
-                      accurate.
+                      Recommended column{preview.missingRecommended.length > 1 ? "s" : ""} missing:{" "}
+                      {preview.missingRecommended.join(", ")} — results may be less accurate.
                     </p>
                   )}
                   <div className="max-h-56 overflow-auto rounded-lg border border-slate-200">
@@ -193,7 +199,10 @@ export default function NewCampaignPage() {
                         {preview.rows.map((r, i) => (
                           <tr key={i}>
                             {preview.headers.map((_, j) => (
-                              <td key={j} className="max-w-48 truncate whitespace-nowrap px-2.5 py-1.5 text-slate-700">
+                              <td
+                                key={j}
+                                className="max-w-48 truncate whitespace-nowrap px-2.5 py-1.5 text-slate-700"
+                              >
                                 {r[j] ?? ""}
                               </td>
                             ))}
@@ -224,14 +233,18 @@ export default function NewCampaignPage() {
               <div>
                 <Label htmlFor="review">Review prompts before scoring</Label>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Pause after the company-fit and title-fit prompts are generated from the ICP, so you can edit and approve them first.
+                  Pause after the company-fit and title-fit prompts are generated from the ICP, so you can
+                  edit and approve them first.
                 </p>
               </div>
               <Switch id="review" checked={reviewPrompts} onCheckedChange={setReview} disabled={busy} />
             </div>
 
             {formError ? (
-              <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
                 {formError}
               </div>
             ) : null}

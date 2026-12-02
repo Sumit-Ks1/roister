@@ -72,7 +72,9 @@ const list = (xs: readonly string[], empty = "(none specified)"): string =>
   xs.length ? xs.map((x) => `- ${x}`).join("\n") : empty;
 
 function segmentBlock(s: IcpSegment): string {
-  const ranges = formatRanges(s.headcount_ranges.map((r) => ({ min: r.min, max: r.max ?? Number.POSITIVE_INFINITY })));
+  const ranges = formatRanges(
+    s.headcount_ranges.map((r) => ({ min: r.min, max: r.max ?? Number.POSITIVE_INFINITY })),
+  );
   return `Segment: ${s.name}
 - Description: ${s.description || "n/a"}
 - Industry: ${s.industry || "n/a"} | Niche: ${s.niche || "n/a"} | Sub-niche: ${s.sub_niche || "n/a"}

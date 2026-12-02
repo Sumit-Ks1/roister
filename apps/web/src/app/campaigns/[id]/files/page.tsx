@@ -20,7 +20,11 @@ export default function FilesPage() {
     queryFn: () => api.icpParsed(id),
     enabled: !!d?.icpFilename,
   });
-  const errors = useQuery({ queryKey: [...keys.importErrors(id), d?.counters.parseErrors], queryFn: () => api.importErrors(id), enabled: !!d });
+  const errors = useQuery({
+    queryKey: [...keys.importErrors(id), d?.counters.parseErrors],
+    queryFn: () => api.importErrors(id),
+    enabled: !!d,
+  });
   const [showParsed, setShowParsed] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
 
@@ -37,7 +41,9 @@ export default function FilesPage() {
           <CardContent className="flex items-center gap-3">
             <FileSpreadsheet className="h-8 w-8 shrink-0 text-emerald-600" />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium text-slate-900">{d.csvFilename ?? "Not uploaded"}</div>
+              <div className="truncate text-sm font-medium text-slate-900">
+                {d.csvFilename ?? "Not uploaded"}
+              </div>
               <div className="text-xs text-slate-500">
                 {fmt(d.counters.totalRows)} rows · {d.csvHeaders.length} columns
               </div>
@@ -46,12 +52,17 @@ export default function FilesPage() {
               variant="outline"
               size="sm"
               disabled={!d.csvFilename}
-              onClick={() => download(fileUrl(id, "source.csv")).catch((e: unknown) => toast.error(errorMessage(e)))}
+              onClick={() =>
+                download(fileUrl(id, "source.csv")).catch((e: unknown) => toast.error(errorMessage(e)))
+              }
             >
               <Download /> Download
             </Button>
           </CardContent>
-          <p className="px-5 pb-4 text-xs text-slate-500">Rebuilt from the stored rows with the original column order and values (rows that could not be parsed are listed below).</p>
+          <p className="px-5 pb-4 text-xs text-slate-500">
+            Rebuilt from the stored rows with the original column order and values (rows that could not be
+            parsed are listed below).
+          </p>
         </Card>
 
         <Card>
@@ -60,20 +71,31 @@ export default function FilesPage() {
             {icp.data ? (
               <Badge
                 className={cn(
-                  icp.data.status === "ready" ? "bg-emerald-50 text-emerald-700" : icp.data.status === "failed" ? "bg-red-50 text-red-700" : "bg-blue-50 text-blue-700",
+                  icp.data.status === "ready"
+                    ? "bg-emerald-50 text-emerald-700"
+                    : icp.data.status === "failed"
+                      ? "bg-red-50 text-red-700"
+                      : "bg-blue-50 text-blue-700",
                 )}
               >
-                {icp.data.status === "ready" ? "Parsed" : icp.data.status === "failed" ? "Parse failed" : "Processing"}
+                {icp.data.status === "ready"
+                  ? "Parsed"
+                  : icp.data.status === "failed"
+                    ? "Parse failed"
+                    : "Processing"}
               </Badge>
             ) : null}
           </CardHeader>
           <CardContent className="flex items-center gap-3">
             <FileText className="h-8 w-8 shrink-0 text-red-500" />
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium text-slate-900">{d.icpFilename ?? "Not uploaded"}</div>
+              <div className="truncate text-sm font-medium text-slate-900">
+                {d.icpFilename ?? "Not uploaded"}
+              </div>
               {parsed ? (
                 <div className="text-xs text-slate-500">
-                  {parsed.organization || "ICP"} · {parsed.segments.length} segment{parsed.segments.length === 1 ? "" : "s"}
+                  {parsed.organization || "ICP"} · {parsed.segments.length} segment
+                  {parsed.segments.length === 1 ? "" : "s"}
                 </div>
               ) : null}
             </div>
@@ -105,13 +127,19 @@ export default function FilesPage() {
         <Card>
           <CardHeader>
             <CardTitle>Parsed ICP</CardTitle>
-            <button type="button" onClick={() => setShowRaw((v) => !v)} className="text-xs font-medium text-slate-600 hover:text-slate-900">
+            <button
+              type="button"
+              onClick={() => setShowRaw((v) => !v)}
+              className="text-xs font-medium text-slate-600 hover:text-slate-900"
+            >
               {showRaw ? "Structured view" : "Extracted text"}
             </button>
           </CardHeader>
           <CardContent>
             {showRaw ? (
-              <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 font-mono text-xs text-slate-700">{icp.data?.icpText}</pre>
+              <pre className="max-h-[32rem] overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 font-mono text-xs text-slate-700">
+                {icp.data?.icpText}
+              </pre>
             ) : (
               <ParsedIcp icp={parsed} />
             )}
@@ -122,7 +150,9 @@ export default function FilesPage() {
       <Card>
         <CardHeader>
           <CardTitle>Import errors</CardTitle>
-          <span className="text-xs text-slate-500">{fmt(d.counters.parseErrors)} rows could not be parsed</span>
+          <span className="text-xs text-slate-500">
+            {fmt(d.counters.parseErrors)} rows could not be parsed
+          </span>
         </CardHeader>
         {errors.data && errors.data.items.length > 0 ? (
           <div className="max-h-96 overflow-auto">
@@ -139,7 +169,10 @@ export default function FilesPage() {
                   <tr key={e.rowNumber}>
                     <td className="px-5 py-2 tabular-nums text-slate-700">{e.rowNumber}</td>
                     <td className="px-5 py-2 text-slate-700">{e.error}</td>
-                    <td className="max-w-md truncate px-5 py-2 font-mono text-xs text-slate-500" title={e.rawExcerpt}>
+                    <td
+                      className="max-w-md truncate px-5 py-2 font-mono text-xs text-slate-500"
+                      title={e.rawExcerpt}
+                    >
                       {e.rawExcerpt}
                     </td>
                   </tr>
@@ -148,7 +181,9 @@ export default function FilesPage() {
             </table>
           </div>
         ) : (
-          <CardContent className="text-sm text-slate-500">{errors.isLoading ? "Loading…" : "No import errors."}</CardContent>
+          <CardContent className="text-sm text-slate-500">
+            {errors.isLoading ? "Loading…" : "No import errors."}
+          </CardContent>
         )}
       </Card>
     </div>
@@ -166,14 +201,18 @@ function ParsedIcp({ icp }: { icp: IcpJson }) {
       </dl>
       {icp.segments.map((s, i) => (
         <div key={i} className="rounded-lg border border-slate-200">
-          <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 font-medium text-slate-900">{s.name || `Segment ${i + 1}`}</div>
+          <div className="border-b border-slate-100 bg-slate-50 px-4 py-2 font-medium text-slate-900">
+            {s.name || `Segment ${i + 1}`}
+          </div>
           <dl className="grid gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-[10rem_1fr]">
             <Field label="Description" value={s.description} />
             <Field label="Industry" value={s.industry} />
             <Field label="Niche" value={[s.niche, s.sub_niche].filter(Boolean).join(" › ")} />
             <Field
               label="Headcount"
-              value={s.headcount_ranges.map((r) => (r.max === null ? `${fmt(r.min)}+` : `${fmt(r.min)}–${fmt(r.max)}`)).join(", ")}
+              value={s.headcount_ranges
+                .map((r) => (r.max === null ? `${fmt(r.min)}+` : `${fmt(r.min)}–${fmt(r.max)}`))
+                .join(", ")}
             />
             <Field label="Target locations" value={s.target_locations.join(", ")} />
             <Field label="Primary titles" value={s.primary_titles.join(", ")} />

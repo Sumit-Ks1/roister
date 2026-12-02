@@ -32,7 +32,9 @@ export function Sidebar() {
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                active ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                active
+                  ? "bg-blue-50 text-blue-700"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
               )}
             >
               <it.icon className="h-4 w-4" />
@@ -49,7 +51,10 @@ export function ColdStartBanner() {
   const waking = useSyncExternalStore(coldStart.subscribe, coldStart.get, () => false);
   if (!waking) return null;
   return (
-    <div role="status" className="flex items-center justify-center gap-2 bg-amber-50 px-4 py-2 text-sm text-amber-800 border-b border-amber-200">
+    <div
+      role="status"
+      className="flex items-center justify-center gap-2 bg-amber-50 px-4 py-2 text-sm text-amber-800 border-b border-amber-200"
+    >
       <Loader2 className="h-4 w-4 animate-spin" />
       Waking up the server (free hosting), this can take up to a minute…
     </div>
@@ -70,7 +75,10 @@ const STATUS_STYLE: Record<CampaignStatus, { label: string; cls: string }> = {
 };
 
 export function StatusPill({ status, pausing }: { status: CampaignStatus; pausing?: boolean }) {
-  const s = pausing && status === "running" ? { label: "Pausing…", cls: "bg-amber-50 text-amber-700" } : STATUS_STYLE[status];
+  const s =
+    pausing && status === "running"
+      ? { label: "Pausing…", cls: "bg-amber-50 text-amber-700" }
+      : STATUS_STYLE[status];
   return <Badge className={cn("ring-1 ring-inset ring-black/5", s.cls)}>{s.label}</Badge>;
 }
 
@@ -91,12 +99,27 @@ const STEPS: { key: string; label: string; stages: CampaignStage[] }[] = [
   { key: "title", label: "Title Fit", stages: ["title_fit"] },
   { key: "finalize", label: "Finalize", stages: ["post_checks", "finalize"] },
 ];
-const STAGE_ORDER: CampaignStage[] = ["import", "preprocess", "prompts", "company_fit", "title_fit", "post_checks", "finalize", "done"];
+const STAGE_ORDER: CampaignStage[] = [
+  "import",
+  "preprocess",
+  "prompts",
+  "company_fit",
+  "title_fit",
+  "post_checks",
+  "finalize",
+  "done",
+];
 
 export function Stepper({ stage, status }: { stage: CampaignStage; status: CampaignStatus }) {
   const cur = STAGE_ORDER.indexOf(stage);
   const sub =
-    stage === "prompts" ? "Generating prompts" : stage === "post_checks" ? "Post-fit checks" : stage === "preprocess" ? "Preprocessing" : null;
+    stage === "prompts"
+      ? "Generating prompts"
+      : stage === "post_checks"
+        ? "Post-fit checks"
+        : stage === "preprocess"
+          ? "Preprocessing"
+          : null;
   return (
     <ol className="flex items-start" aria-label="Pipeline progress">
       {STEPS.map((s, i) => {
@@ -106,23 +129,45 @@ export function Stepper({ stage, status }: { stage: CampaignStage; status: Campa
         const active = !done && cur >= first && cur <= last;
         return (
           <li key={s.key} className="relative flex flex-1 flex-col items-center text-center">
-            {i > 0 && <span aria-hidden className={cn("absolute right-1/2 top-3 h-0.5 w-full -translate-y-1/2", done || active ? "bg-blue-600" : "bg-slate-200")} />}
+            {i > 0 && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute right-1/2 top-3 h-0.5 w-full -translate-y-1/2",
+                  done || active ? "bg-blue-600" : "bg-slate-200",
+                )}
+              />
+            )}
             <span
               className={cn(
                 "relative z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 bg-white",
-                done ? "border-blue-600 bg-blue-600 text-white" : active ? "border-blue-600" : "border-slate-300",
+                done
+                  ? "border-blue-600 bg-blue-600 text-white"
+                  : active
+                    ? "border-blue-600"
+                    : "border-slate-300",
               )}
             >
               {done ? (
                 <svg viewBox="0 0 20 20" fill="currentColor" className="h-3.5 w-3.5" aria-hidden>
-                  <path fillRule="evenodd" d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z" clipRule="evenodd" />
+                  <path
+                    fillRule="evenodd"
+                    d="M16.7 5.3a1 1 0 010 1.4l-8 8a1 1 0 01-1.4 0l-4-4a1 1 0 111.4-1.4L8 12.6l7.3-7.3a1 1 0 011.4 0z"
+                    clipRule="evenodd"
+                  />
                 </svg>
               ) : active ? (
                 <span className="h-2 w-2 rounded-full bg-blue-600" />
               ) : null}
             </span>
-            <span className={cn("mt-2 text-xs font-medium", done || active ? "text-slate-900" : "text-slate-500")}>{s.label}</span>
-            {active && sub && s.stages.includes(stage) ? <span className="mt-0.5 text-[11px] text-blue-600">{sub}</span> : null}
+            <span
+              className={cn("mt-2 text-xs font-medium", done || active ? "text-slate-900" : "text-slate-500")}
+            >
+              {s.label}
+            </span>
+            {active && sub && s.stages.includes(stage) ? (
+              <span className="mt-0.5 text-[11px] text-blue-600">{sub}</span>
+            ) : null}
             <span className="sr-only">{done ? "done" : active ? "in progress" : "pending"}</span>
           </li>
         );
@@ -131,11 +176,33 @@ export function Stepper({ stage, status }: { stage: CampaignStage; status: Campa
   );
 }
 
-export function StatCard({ label, value, highlight, sub }: { label: string; value: React.ReactNode; highlight?: boolean; sub?: React.ReactNode }) {
+export function StatCard({
+  label,
+  value,
+  highlight,
+  sub,
+}: {
+  label: string;
+  value: React.ReactNode;
+  highlight?: boolean;
+  sub?: React.ReactNode;
+}) {
   return (
-    <div className={cn("rounded-xl border px-4 py-3", highlight ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white")}>
+    <div
+      className={cn(
+        "rounded-xl border px-4 py-3",
+        highlight ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white",
+      )}
+    >
       <div className={cn("text-xs", highlight ? "text-emerald-800" : "text-slate-500")}>{label}</div>
-      <div className={cn("mt-1 text-2xl font-semibold tabular-nums", highlight ? "text-emerald-900" : "text-slate-900")}>{value}</div>
+      <div
+        className={cn(
+          "mt-1 text-2xl font-semibold tabular-nums",
+          highlight ? "text-emerald-900" : "text-slate-900",
+        )}
+      >
+        {value}
+      </div>
       {sub ? <div className="mt-0.5 text-xs text-slate-500">{sub}</div> : null}
     </div>
   );

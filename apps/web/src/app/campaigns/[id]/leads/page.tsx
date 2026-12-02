@@ -77,7 +77,11 @@ function Leads() {
     return qs.toString();
   }, [filterQs, page]);
 
-  const leads = useQuery({ queryKey: keys.leads(id, listQs), queryFn: () => api.leads(id, listQs), placeholderData: keepPreviousData });
+  const leads = useQuery({
+    queryKey: keys.leads(id, listQs),
+    queryFn: () => api.leads(id, listQs),
+    placeholderData: keepPreviousData,
+  });
 
   // Selection survives paging but is cleared when the filter changes.
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -96,7 +100,8 @@ function Leads() {
     let qs: URLSearchParams;
     if (selected.size > 0) qs = new URLSearchParams({ scope: "all", ids: [...selected].join(",") });
     // "Qualified" alone is exactly the saved final list.
-    else if (hasFilter && filterKey !== "status=qualified") qs = new URLSearchParams([...filterQs.entries(), ["scope", "filtered"]]);
+    else if (hasFilter && filterKey !== "status=qualified")
+      qs = new URLSearchParams([...filterQs.entries(), ["scope", "filtered"]]);
     else qs = new URLSearchParams({ scope: "qualified" });
     void download(exportUrl(id, qs.toString())).catch((e: unknown) => toast.error(errorMessage(e)));
   }
@@ -114,21 +119,33 @@ function Leads() {
             className="h-9 pl-9"
           />
         </div>
-        <NativeSelect label="Company Fit" value={filters.companyFit} onChange={(e) => setParams({ companyFit: e.target.value })}>
+        <NativeSelect
+          label="Company Fit"
+          value={filters.companyFit}
+          onChange={(e) => setParams({ companyFit: e.target.value })}
+        >
           {FIT_OPTIONS.map(([v, l]) => (
             <option key={v} value={v}>
               Company Fit: {l}
             </option>
           ))}
         </NativeSelect>
-        <NativeSelect label="Title Fit" value={filters.titleFit} onChange={(e) => setParams({ titleFit: e.target.value })}>
+        <NativeSelect
+          label="Title Fit"
+          value={filters.titleFit}
+          onChange={(e) => setParams({ titleFit: e.target.value })}
+        >
           {FIT_OPTIONS.map(([v, l]) => (
             <option key={v} value={v}>
               Title Fit: {l}
             </option>
           ))}
         </NativeSelect>
-        <NativeSelect label="Status" value={filters.status} onChange={(e) => setParams({ status: e.target.value })}>
+        <NativeSelect
+          label="Status"
+          value={filters.status}
+          onChange={(e) => setParams({ status: e.target.value })}
+        >
           <option value="all">Status: All</option>
           <option value="qualified">Qualified</option>
           <option value="dropped">Dropped (any reason)</option>
@@ -146,7 +163,11 @@ function Leads() {
         )}
         <Button onClick={exportCsv} className="ml-auto">
           <Download />
-          {selected.size > 0 ? `Export ${fmt(selected.size)} selected` : hasFilter && filterKey !== "status=qualified" ? "Export filtered" : "Export qualified"}
+          {selected.size > 0
+            ? `Export ${fmt(selected.size)} selected`
+            : hasFilter && filterKey !== "status=qualified"
+              ? "Export filtered"
+              : "Export qualified"}
         </Button>
       </div>
 
@@ -224,10 +245,17 @@ function Leads() {
                       }
                     />
                   </td>
-                  <td className="max-w-60 truncate px-3 py-2.5 text-slate-900" title={l.title ? `${l.email} · ${l.title}` : l.email}>{l.email || <span className="text-slate-400">(blank)</span>}</td>
+                  <td
+                    className="max-w-60 truncate px-3 py-2.5 text-slate-900"
+                    title={l.title ? `${l.email} · ${l.title}` : l.email}
+                  >
+                    {l.email || <span className="text-slate-400">(blank)</span>}
+                  </td>
                   <td className="px-3 py-2.5 text-slate-700">{l.firstName || "—"}</td>
                   <td className="max-w-56 truncate px-3 py-2.5 text-slate-700">{l.company || "—"}</td>
-                  <td className="hidden max-w-56 truncate px-3 py-2.5 text-slate-600 2xl:table-cell">{l.title || "—"}</td>
+                  <td className="hidden max-w-56 truncate px-3 py-2.5 text-slate-600 2xl:table-cell">
+                    {l.title || "—"}
+                  </td>
                   <td className="px-3 py-2.5">
                     <FitPill value={l.companyFit} />
                   </td>
@@ -248,13 +276,25 @@ function Leads() {
             {selected.size > 0 ? ` · ${fmt(selected.size)} selected` : ""}
           </span>
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) }, false)} aria-label="Previous page">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page <= 1}
+              onClick={() => setParams({ page: String(page - 1) }, false)}
+              aria-label="Previous page"
+            >
               <ChevronLeft />
             </Button>
             <span className="px-2 tabular-nums">
               Page {page} of {pages}
             </span>
-            <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setParams({ page: String(page + 1) }, false)} aria-label="Next page">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= pages}
+              onClick={() => setParams({ page: String(page + 1) }, false)}
+              aria-label="Next page"
+            >
               <ChevronRight />
             </Button>
           </div>
@@ -267,13 +307,26 @@ function Leads() {
 }
 
 function StatusBadge({ status }: { status: FinalStatus }) {
-  const cls = status === "qualified" ? "bg-emerald-50 text-emerald-700" : status === "pending" ? "bg-slate-100 text-slate-600" : "bg-red-50 text-red-700";
+  const cls =
+    status === "qualified"
+      ? "bg-emerald-50 text-emerald-700"
+      : status === "pending"
+        ? "bg-slate-100 text-slate-600"
+        : "bg-red-50 text-red-700";
   return <Badge className={cls}>{FINAL_STATUS_LABELS[status]}</Badge>;
 }
 
 // ------------------------------------------------------------------ drawer
 
-function LeadDrawer({ campaignId, leadId, onClose }: { campaignId: string; leadId: string | null; onClose: () => void }) {
+function LeadDrawer({
+  campaignId,
+  leadId,
+  onClose,
+}: {
+  campaignId: string;
+  leadId: string | null;
+  onClose: () => void;
+}) {
   const lead = useQuery({
     queryKey: keys.lead(campaignId, leadId ?? ""),
     queryFn: () => api.lead(campaignId, leadId!),
@@ -282,7 +335,11 @@ function LeadDrawer({ campaignId, leadId, onClose }: { campaignId: string; leadI
   const d = lead.data;
   const headers = useCampaign(campaignId).data?.csvHeaders;
   return (
-    <Sheet open={!!leadId} onOpenChange={(v) => !v && onClose()} title={d ? d.email || `Row ${d.rowNumber}` : "Lead"}>
+    <Sheet
+      open={!!leadId}
+      onOpenChange={(v) => !v && onClose()}
+      title={d ? d.email || `Row ${d.rowNumber}` : "Lead"}
+    >
       {lead.isLoading && <Skeleton className="h-64 w-full" />}
       {lead.error && <p className="text-sm text-red-600">{errorMessage(lead.error)}</p>}
       {d && <LeadBody d={d} headers={headers} />}
@@ -310,7 +367,9 @@ function LeadBody({ d, headers }: { d: LeadDetail; headers: string[] | undefined
   const cr = d.companyResult;
   const tr = d.titleResult;
   // jsonb does not keep key order: show columns in the file's own order.
-  const keysAll = headers?.length ? [...headers, ...Object.keys(d.original).filter((k) => !headers.includes(k))] : Object.keys(d.original);
+  const keysAll = headers?.length
+    ? [...headers, ...Object.keys(d.original).filter((k) => !headers.includes(k))]
+    : Object.keys(d.original);
   return (
     <div className="space-y-6 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -320,7 +379,11 @@ function LeadBody({ d, headers }: { d: LeadDetail; headers: string[] | undefined
 
       <Section title="Checks">
         <dl className="grid grid-cols-[9rem_1fr] gap-x-4 gap-y-2.5">
-          <Check label="Email" value={CHECK_LABEL[d.preprocessStatus] ?? d.preprocessStatus} bad={d.preprocessStatus !== "ok"} />
+          <Check
+            label="Email"
+            value={CHECK_LABEL[d.preprocessStatus] ?? d.preprocessStatus}
+            bad={d.preprocessStatus !== "ok"}
+          />
           <Check
             label="Company fit"
             value={<FitPill value={d.companyFit} />}
@@ -328,7 +391,9 @@ function LeadBody({ d, headers }: { d: LeadDetail; headers: string[] | undefined
               cr ? (
                 <>
                   {cr.reason}
-                  {cr.matchedSegment ? <div className="mt-1 text-slate-500">Segment: {cr.matchedSegment}</div> : null}
+                  {cr.matchedSegment ? (
+                    <div className="mt-1 text-slate-500">Segment: {cr.matchedSegment}</div>
+                  ) : null}
                   {cr.gateResult && cr.gateResult !== "defer" ? (
                     <div className="mt-1 text-slate-500">
                       Rule gate: {cr.gateResult}
@@ -345,7 +410,9 @@ function LeadBody({ d, headers }: { d: LeadDetail; headers: string[] | undefined
             value={
               <span className="flex items-center gap-2">
                 <FitPill value={d.titleFit} />
-                {tr?.tier && tr.tier !== "none" ? <span className="text-xs capitalize text-slate-500">{tr.tier} buyer</span> : null}
+                {tr?.tier && tr.tier !== "none" ? (
+                  <span className="text-xs capitalize text-slate-500">{tr.tier} buyer</span>
+                ) : null}
               </span>
             }
             detail={
@@ -370,7 +437,9 @@ function LeadBody({ d, headers }: { d: LeadDetail; headers: string[] | undefined
               d.domainCheck ? (
                 <>
                   {d.emailDomain ?? "?"} ↔ {d.companyDomain ?? "no website"}
-                  {d.domainCheckReason ? <div className="mt-1 text-slate-500">{d.domainCheckReason}</div> : null}
+                  {d.domainCheckReason ? (
+                    <div className="mt-1 text-slate-500">{d.domainCheckReason}</div>
+                  ) : null}
                 </>
               ) : null
             }
@@ -396,8 +465,16 @@ function LeadBody({ d, headers }: { d: LeadDetail; headers: string[] | undefined
                 return (
                   <tr key={k} className={changed ? "bg-amber-50/50" : undefined}>
                     <td className="px-3 py-1.5 align-top font-medium text-slate-700">{k}</td>
-                    <td className="break-all px-3 py-1.5 align-top text-slate-700">{o || <span className="text-slate-400">—</span>}</td>
-                    <td className="break-all px-3 py-1.5 align-top text-slate-900">{changed ? c || <span className="text-slate-400">(empty)</span> : <span className="text-slate-400">same</span>}</td>
+                    <td className="break-all px-3 py-1.5 align-top text-slate-700">
+                      {o || <span className="text-slate-400">—</span>}
+                    </td>
+                    <td className="break-all px-3 py-1.5 align-top text-slate-900">
+                      {changed ? (
+                        c || <span className="text-slate-400">(empty)</span>
+                      ) : (
+                        <span className="text-slate-400">same</span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
@@ -418,7 +495,17 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function Check({ label, value, detail, bad }: { label: string; value: React.ReactNode; detail?: React.ReactNode; bad?: boolean }) {
+function Check({
+  label,
+  value,
+  detail,
+  bad,
+}: {
+  label: string;
+  value: React.ReactNode;
+  detail?: React.ReactNode;
+  bad?: boolean;
+}) {
   return (
     <>
       <dt className="text-slate-500">{label}</dt>

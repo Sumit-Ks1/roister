@@ -20,7 +20,20 @@ export interface DomainMatchResult {
 }
 
 /** Subdomains that do not indicate a different brand. */
-const NEUTRAL_SUBDOMAINS = new Set(["", "www", "www2", "go", "en", "m", "web", "site", "home", "info", "us", "uk"]);
+const NEUTRAL_SUBDOMAINS = new Set([
+  "",
+  "www",
+  "www2",
+  "go",
+  "en",
+  "m",
+  "web",
+  "site",
+  "home",
+  "info",
+  "us",
+  "uk",
+]);
 
 const compact = (s: string | null | undefined): string =>
   (s ?? "")
@@ -75,7 +88,10 @@ export function matchEmailDomain(input: DomainMatchInput): DomainMatchResult {
     if (email.domain === site.domain) return { tier: "match", reason: `exact domain ${site.domain}` };
     // T2
     if (email.sld === site.sld)
-      return { tier: "variant_match", reason: `same name, different TLD (${email.domain} vs ${site.domain})` };
+      return {
+        tier: "variant_match",
+        reason: `same name, different TLD (${email.domain} vs ${site.domain})`,
+      };
     // T3a: SLD-to-SLD strong variant
     const sSld = site.sld.replace(/-/g, "");
     const sv = strongVariant(eSld, sSld);
@@ -95,7 +111,8 @@ export function matchEmailDomain(input: DomainMatchInput): DomainMatchResult {
     [acronymOf(companyClean), ...parentheticalAcronyms(input.companyName ?? "")].filter((a) => a.length >= 3),
   );
   for (const acr of acronyms) {
-    if (eSld === acr) return { tier: "variant_match", reason: `email domain equals company acronym "${acr}"` };
+    if (eSld === acr)
+      return { tier: "variant_match", reason: `email domain equals company acronym "${acr}"` };
     const siteSld = siteUsable && site ? site.sld.replace(/-/g, "") : "";
     if (eSld.startsWith(acr) && (!siteSld || siteSld.startsWith(acr)))
       return { tier: "variant_match", reason: `email domain starts with company acronym "${acr}"` };
@@ -103,7 +120,8 @@ export function matchEmailDomain(input: DomainMatchInput): DomainMatchResult {
 
   // T4: partial evidence -> ambiguous.
   const evidence: string[] = [];
-  if (!siteUsable) evidence.push(site ? `website is not a company domain (${site.domain})` : "no company website");
+  if (!siteUsable)
+    evidence.push(site ? `website is not a company domain (${site.domain})` : "no company website");
   if (siteUsable && site) {
     const cp = commonPrefix(eSld, site.sld.replace(/-/g, ""));
     if (cp >= 4) evidence.push(`domains share prefix "${eSld.slice(0, cp)}"`);
@@ -119,6 +137,8 @@ export function matchEmailDomain(input: DomainMatchInput): DomainMatchResult {
   if (evidence.length > 0) return { tier: "ambiguous", reason: evidence.join("; ") };
   return {
     tier: "mismatch",
-    reason: site ? `${email.domain} does not match company domain ${site.domain}` : `${email.domain} unrelated to company`,
+    reason: site
+      ? `${email.domain} does not match company domain ${site.domain}`
+      : `${email.domain} unrelated to company`,
   };
 }
