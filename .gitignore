@@ -15,3 +15,6 @@ coverage/
 tmp/
 scripts/out/
 next-env.d.ts
+
+# generated load-test inputs (pnpm gen:csv)
+samples/large-*.csv
