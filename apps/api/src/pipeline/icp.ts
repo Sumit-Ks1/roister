@@ -30,6 +30,11 @@ export async function pdfToText(buf: Buffer): Promise<string> {
 
 const inflight = new Map<string, Promise<void>>();
 
+/** A problem with the ICP itself (no text, no segments): retrying cannot help, so it fails at once. */
+export class IcpContentError extends Error {}
+
+const ICP_ATTEMPTS = 3;
+
 /**
  * Step 4 (runs in parallel with import/preprocess): PDF -> text -> deterministic label parser -> one LLM
  * normalisation call (parser wins on labelled fields) -> company/title prompts (LLM meta-prompts with
@@ -42,9 +47,40 @@ export function processIcp(
 ): Promise<void> {
   const existing = inflight.get(campaignId);
   if (existing) return existing;
-  const p = doProcessIcp(ctx, campaignId, opts).finally(() => inflight.delete(campaignId));
+  const p = processIcpWithRetry(ctx, campaignId, opts).finally(() => inflight.delete(campaignId));
   inflight.set(campaignId, p);
   return p;
+}
+
+/**
+ * Transient errors (a DB connection that timed out on a starved 0.1-CPU instance, a Neon wake-up, a network
+ * blip) are retried with backoff before the ICP is marked failed, so one slow connect cannot fail a campaign.
+ */
+async function processIcpWithRetry(
+  ctx: AppContext,
+  campaignId: string,
+  opts: { regenerate?: boolean },
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await doProcessIcp(ctx, campaignId, opts);
+      return;
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (!(e instanceof IcpContentError) && attempt < ICP_ATTEMPTS) {
+        ctx.log.warn({ campaignId, attempt, err: msg }, "ICP processing failed; retrying");
+        await new Promise((r) => setTimeout(r, 2_000 * 3 ** (attempt - 1)));
+        continue;
+      }
+      await q(
+        ctx.pool,
+        "UPDATE campaigns SET icp_status = 'failed', icp_error = $2, updated_at = now() WHERE id = $1",
+        [campaignId, msg.slice(0, 500)],
+      ).catch(() => undefined);
+      await addEvent(ctx.pool, campaignId, `ICP processing failed: ${msg}`, "error").catch(() => undefined);
+      throw e;
+    }
+  }
 }
 
 async function doProcessIcp(
@@ -57,72 +93,68 @@ async function doProcessIcp(
     "SELECT icp_pdf, icp_json, icp_text FROM campaigns WHERE id = $1",
     [campaignId],
   );
-  if (!row?.icp_pdf) throw new Error("No ICP uploaded");
+  if (!row?.icp_pdf) throw new IcpContentError("No ICP uploaded");
   await q(
     ctx.pool,
     "UPDATE campaigns SET icp_status = 'processing', icp_error = NULL, updated_at = now() WHERE id = $1",
     [campaignId],
   );
-  try {
-    let icp = row.icp_json ? IcpJsonSchema.parse(row.icp_json) : null;
-    if (!icp) {
-      const text = row.icp_text ?? (await pdfToText(row.icp_pdf));
-      if (!text.trim()) throw new Error("The PDF contains no extractable text (is it a scanned image?)");
-      const parsed = parseIcpText(text).icp;
-      let llmIcp: IcpJson | null = null;
-      if (!ctx.llm.isMock && ctx.llm.hasProviders) {
-        try {
-          const res = await ctx.llm.call({
-            kind: "icp_normalize",
-            messages: icpNormalizeMessages(text),
-            maxTokens: 3000,
-            json: true,
-          });
-          await bumpStats(ctx.pool, campaignId, statsDelta(res));
-          const r = IcpJsonSchema.safeParse(extractJson(res.text));
-          if (r.success) llmIcp = r.data;
-        } catch (e) {
-          ctx.log.warn(
-            { campaignId, err: (e as Error).message },
-            "ICP LLM normalisation failed; using parser output",
-          );
-        }
+  let icp = row.icp_json ? IcpJsonSchema.parse(row.icp_json) : null;
+  if (!icp) {
+    const text =
+      row.icp_text ??
+      (await pdfToText(row.icp_pdf).catch((e: unknown) => {
+        throw new IcpContentError(`Could not read the PDF: ${(e as Error).message}`);
+      }));
+    if (!text.trim())
+      throw new IcpContentError("The PDF contains no extractable text (is it a scanned image?)");
+    const parsed = parseIcpText(text).icp;
+    let llmIcp: IcpJson | null = null;
+    if (!ctx.llm.isMock && ctx.llm.hasProviders) {
+      try {
+        const res = await ctx.llm.call({
+          kind: "icp_normalize",
+          messages: icpNormalizeMessages(text),
+          maxTokens: 3000,
+          json: true,
+        });
+        await bumpStats(ctx.pool, campaignId, statsDelta(res));
+        const r = IcpJsonSchema.safeParse(extractJson(res.text));
+        if (r.success) llmIcp = r.data;
+      } catch (e) {
+        ctx.log.warn(
+          { campaignId, err: (e as Error).message },
+          "ICP LLM normalisation failed; using parser output",
+        );
       }
-      icp = mergeIcp(parsed, llmIcp);
-      if (!icpIsUsable(icp))
-        throw new Error("Could not find any segment details (industry, titles, headcount…) in the ICP PDF");
-      await q(
-        ctx.pool,
-        "UPDATE campaigns SET icp_text = $2, icp_json = $3, updated_at = now() WHERE id = $1",
-        [campaignId, text, JSON.stringify(icp)],
-      );
-      await addEvent(
-        ctx.pool,
-        campaignId,
-        `ICP parsed: ${icp.segments.length} detailed segment(s): ${icp.segments.map((s) => s.name).join(", ")}`,
-      );
     }
-    const have = await q<{ kind: PromptKind }>(
-      ctx.pool,
-      "SELECT DISTINCT kind FROM campaign_prompts WHERE campaign_id = $1",
-      [campaignId],
-    );
-    const kinds: PromptKind[] = ["company_fit", "title_fit"];
-    const todo = opts.regenerate ? kinds : kinds.filter((k) => !have.some((h) => h.kind === k));
-    await Promise.all(todo.map((k) => generatePrompt(ctx, campaignId, k, icp)));
-    await q(ctx.pool, "UPDATE campaigns SET icp_status = 'ready', updated_at = now() WHERE id = $1", [
+    icp = mergeIcp(parsed, llmIcp);
+    if (!icpIsUsable(icp))
+      throw new IcpContentError(
+        "Could not find any segment details (industry, titles, headcount…) in the ICP PDF",
+      );
+    await q(ctx.pool, "UPDATE campaigns SET icp_text = $2, icp_json = $3, updated_at = now() WHERE id = $1", [
       campaignId,
+      text,
+      JSON.stringify(icp),
     ]);
-  } catch (e) {
-    const msg = (e as Error).message;
-    await q(
+    await addEvent(
       ctx.pool,
-      "UPDATE campaigns SET icp_status = 'failed', icp_error = $2, updated_at = now() WHERE id = $1",
-      [campaignId, msg.slice(0, 500)],
+      campaignId,
+      `ICP parsed: ${icp.segments.length} detailed segment(s): ${icp.segments.map((s) => s.name).join(", ")}`,
     );
-    await addEvent(ctx.pool, campaignId, `ICP processing failed: ${msg}`, "error");
-    throw e;
   }
+  const have = await q<{ kind: PromptKind }>(
+    ctx.pool,
+    "SELECT DISTINCT kind FROM campaign_prompts WHERE campaign_id = $1",
+    [campaignId],
+  );
+  const kinds: PromptKind[] = ["company_fit", "title_fit"];
+  const todo = opts.regenerate ? kinds : kinds.filter((k) => !have.some((h) => h.kind === k));
+  await Promise.all(todo.map((k) => generatePrompt(ctx, campaignId, k, icp)));
+  await q(ctx.pool, "UPDATE campaigns SET icp_status = 'ready', updated_at = now() WHERE id = $1", [
+    campaignId,
+  ]);
 }
 
 async function generatePrompt(

@@ -395,6 +395,33 @@ describe("robustness", () => {
     expect(k.final_qualified).toBe(baseline.final_qualified);
   });
 
+  it("retries ICP processing after a transient database error instead of failing", async () => {
+    const pool = h.ctx.pool;
+    const original = pool.query.bind(pool);
+    let injected = 0;
+    // fail the first read of the ICP the way a starved instance does (connect timeout), then behave
+    pool.query = ((text: unknown, ...rest: unknown[]) => {
+      if (!injected && typeof text === "string" && text.includes("SELECT icp_pdf")) {
+        injected++;
+        return Promise.reject(new Error("Connection terminated due to connection timeout"));
+      }
+      return (original as (...a: unknown[]) => unknown)(text, ...rest);
+    }) as typeof pool.query;
+    try {
+      const id = await createCampaign(h, "Transient ICP error");
+      expect(await waitForStatus(h, id, ["completed", "failed"])).toBe("completed");
+      expect(injected).toBe(1);
+      const events = await q<{ message: string }>(
+        pool,
+        "SELECT message FROM campaign_events WHERE campaign_id = $1",
+        [id],
+      );
+      expect(events.some((e) => e.message.includes("ICP processing failed"))).toBe(false);
+    } finally {
+      pool.query = original;
+    }
+  });
+
   it("healthz does not need the database; readyz does", async () => {
     const r = await h.app.inject({ method: "GET", url: "/healthz" });
     expect(r.json<{ ok: boolean }>().ok).toBe(true);
