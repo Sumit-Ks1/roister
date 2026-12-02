@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.turbo/
+.vercel/
+.wrangler/
+.DS_Store
+*.log
+tmp/
+scripts/out/
+next-env.d.ts
