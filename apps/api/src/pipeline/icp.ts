@@ -35,7 +35,11 @@ const inflight = new Map<string, Promise<void>>();
  * normalisation call (parser wins on labelled fields) -> company/title prompts (LLM meta-prompts with
  * deterministic template fallback). Deduplicated per campaign in-process.
  */
-export function processIcp(ctx: AppContext, campaignId: string, opts: { regenerate?: boolean } = {}): Promise<void> {
+export function processIcp(
+  ctx: AppContext,
+  campaignId: string,
+  opts: { regenerate?: boolean } = {},
+): Promise<void> {
   const existing = inflight.get(campaignId);
   if (existing) return existing;
   const p = doProcessIcp(ctx, campaignId, opts).finally(() => inflight.delete(campaignId));
@@ -43,16 +47,22 @@ export function processIcp(ctx: AppContext, campaignId: string, opts: { regenera
   return p;
 }
 
-async function doProcessIcp(ctx: AppContext, campaignId: string, opts: { regenerate?: boolean }): Promise<void> {
+async function doProcessIcp(
+  ctx: AppContext,
+  campaignId: string,
+  opts: { regenerate?: boolean },
+): Promise<void> {
   const row = await q1<{ icp_pdf: Buffer | null; icp_json: IcpJson | null; icp_text: string | null }>(
     ctx.pool,
     "SELECT icp_pdf, icp_json, icp_text FROM campaigns WHERE id = $1",
     [campaignId],
   );
   if (!row?.icp_pdf) throw new Error("No ICP uploaded");
-  await q(ctx.pool, "UPDATE campaigns SET icp_status = 'processing', icp_error = NULL, updated_at = now() WHERE id = $1", [
-    campaignId,
-  ]);
+  await q(
+    ctx.pool,
+    "UPDATE campaigns SET icp_status = 'processing', icp_error = NULL, updated_at = now() WHERE id = $1",
+    [campaignId],
+  );
   try {
     let icp = row.icp_json ? IcpJsonSchema.parse(row.icp_json) : null;
     if (!icp) {
@@ -62,46 +72,65 @@ async function doProcessIcp(ctx: AppContext, campaignId: string, opts: { regener
       let llmIcp: IcpJson | null = null;
       if (!ctx.llm.isMock && ctx.llm.hasProviders) {
         try {
-          const res = await ctx.llm.call({ kind: "icp_normalize", messages: icpNormalizeMessages(text), maxTokens: 3000, json: true });
+          const res = await ctx.llm.call({
+            kind: "icp_normalize",
+            messages: icpNormalizeMessages(text),
+            maxTokens: 3000,
+            json: true,
+          });
           await bumpStats(ctx.pool, campaignId, statsDelta(res));
           const r = IcpJsonSchema.safeParse(extractJson(res.text));
           if (r.success) llmIcp = r.data;
         } catch (e) {
-          ctx.log.warn({ campaignId, err: (e as Error).message }, "ICP LLM normalisation failed; using parser output");
+          ctx.log.warn(
+            { campaignId, err: (e as Error).message },
+            "ICP LLM normalisation failed; using parser output",
+          );
         }
       }
       icp = mergeIcp(parsed, llmIcp);
-      if (!icpIsUsable(icp)) throw new Error("Could not find any segment details (industry, titles, headcount…) in the ICP PDF");
-      await q(ctx.pool, "UPDATE campaigns SET icp_text = $2, icp_json = $3, updated_at = now() WHERE id = $1", [
-        campaignId,
-        text,
-        JSON.stringify(icp),
-      ]);
+      if (!icpIsUsable(icp))
+        throw new Error("Could not find any segment details (industry, titles, headcount…) in the ICP PDF");
+      await q(
+        ctx.pool,
+        "UPDATE campaigns SET icp_text = $2, icp_json = $3, updated_at = now() WHERE id = $1",
+        [campaignId, text, JSON.stringify(icp)],
+      );
       await addEvent(
         ctx.pool,
         campaignId,
         `ICP parsed: ${icp.segments.length} detailed segment(s): ${icp.segments.map((s) => s.name).join(", ")}`,
       );
     }
-    const have = await q<{ kind: PromptKind }>(ctx.pool, "SELECT DISTINCT kind FROM campaign_prompts WHERE campaign_id = $1", [
-      campaignId,
-    ]);
+    const have = await q<{ kind: PromptKind }>(
+      ctx.pool,
+      "SELECT DISTINCT kind FROM campaign_prompts WHERE campaign_id = $1",
+      [campaignId],
+    );
     const kinds: PromptKind[] = ["company_fit", "title_fit"];
     const todo = opts.regenerate ? kinds : kinds.filter((k) => !have.some((h) => h.kind === k));
     await Promise.all(todo.map((k) => generatePrompt(ctx, campaignId, k, icp)));
-    await q(ctx.pool, "UPDATE campaigns SET icp_status = 'ready', updated_at = now() WHERE id = $1", [campaignId]);
+    await q(ctx.pool, "UPDATE campaigns SET icp_status = 'ready', updated_at = now() WHERE id = $1", [
+      campaignId,
+    ]);
   } catch (e) {
     const msg = (e as Error).message;
-    await q(ctx.pool, "UPDATE campaigns SET icp_status = 'failed', icp_error = $2, updated_at = now() WHERE id = $1", [
-      campaignId,
-      msg.slice(0, 500),
-    ]);
+    await q(
+      ctx.pool,
+      "UPDATE campaigns SET icp_status = 'failed', icp_error = $2, updated_at = now() WHERE id = $1",
+      [campaignId, msg.slice(0, 500)],
+    );
     await addEvent(ctx.pool, campaignId, `ICP processing failed: ${msg}`, "error");
     throw e;
   }
 }
 
-async function generatePrompt(ctx: AppContext, campaignId: string, kind: PromptKind, icp: IcpJson): Promise<void> {
+async function generatePrompt(
+  ctx: AppContext,
+  campaignId: string,
+  kind: PromptKind,
+  icp: IcpJson,
+): Promise<void> {
   let instructions = "";
   let source: "auto" | "template_fallback" = "template_fallback";
   if (ctx.llm.hasProviders && !ctx.llm.isMock) {
@@ -122,7 +151,12 @@ async function generatePrompt(ctx: AppContext, campaignId: string, kind: PromptK
     } catch (e) {
       const why = e instanceof QuotaExhaustedError ? "LLM quota exhausted" : (e as Error).message;
       ctx.log.warn({ campaignId, kind, err: why }, "prompt generation via LLM failed; using template");
-      await addEvent(ctx.pool, campaignId, `${label(kind)} prompt: LLM unavailable (${why.slice(0, 120)}), used ICP template`, "warn");
+      await addEvent(
+        ctx.pool,
+        campaignId,
+        `${label(kind)} prompt: LLM unavailable (${why.slice(0, 120)}), used ICP template`,
+        "warn",
+      );
     }
   }
   if (!instructions) {
@@ -130,7 +164,11 @@ async function generatePrompt(ctx: AppContext, campaignId: string, kind: PromptK
     source = ctx.llm.isMock ? "auto" : "template_fallback";
   }
   await savePromptVersion(ctx, campaignId, kind, instructions, source);
-  await addEvent(ctx.pool, campaignId, `${label(kind)} prompt generated (${source === "auto" ? "from ICP" : "ICP template"})`);
+  await addEvent(
+    ctx.pool,
+    campaignId,
+    `${label(kind)} prompt generated (${source === "auto" ? "from ICP" : "ICP template"})`,
+  );
 }
 
 const label = (k: PromptKind) => (k === "company_fit" ? "Company-fit" : "Title-fit");

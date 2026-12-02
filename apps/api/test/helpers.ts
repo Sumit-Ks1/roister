@@ -12,7 +12,9 @@ import { LlmRouter, QuotaExhaustedError, type LlmRequest, type LlmResponse } fro
 
 export const ROOT = join(__dirname, "..", "..", "..");
 export const SAMPLE_CSV = readFileSync(join(ROOT, "samples", "roister_market_research_mixed.csv"));
-export const SAMPLE_ICP = readFileSync(join(ROOT, "docs", "requirements", "Roister_ICP_v5_market_research_segment.pdf"));
+export const SAMPLE_ICP = readFileSync(
+  join(ROOT, "docs", "requirements", "Roister_ICP_v5_market_research_segment.pdf"),
+);
 
 let container: { getConnectionUri(): string; stop(): Promise<unknown> } | null = null;
 
@@ -56,7 +58,10 @@ export interface TestHarness {
   close(): Promise<void>;
 }
 
-export async function createHarness(url: string, overrides: Record<string, string> = {}): Promise<TestHarness> {
+export async function createHarness(
+  url: string,
+  overrides: Record<string, string> = {},
+): Promise<TestHarness> {
   const env: Env = loadEnv({
     NODE_ENV: "test",
     DATABASE_URL: url,
@@ -97,13 +102,20 @@ export async function createHarness(url: string, overrides: Record<string, strin
   } as TestHarness;
 }
 
-export function multipart(filename: string, contentType: string, data: Buffer): { payload: Buffer; headers: Record<string, string> } {
+export function multipart(
+  filename: string,
+  contentType: string,
+  data: Buffer,
+): { payload: Buffer; headers: Record<string, string> } {
   const boundary = `----roister${Math.random().toString(16).slice(2)}`;
   const head = Buffer.from(
     `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: ${contentType}\r\n\r\n`,
   );
   const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
-  return { payload: Buffer.concat([head, data, tail]), headers: { "content-type": `multipart/form-data; boundary=${boundary}` } };
+  return {
+    payload: Buffer.concat([head, data, tail]),
+    headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+  };
 }
 
 export async function createCampaign(
@@ -112,7 +124,11 @@ export async function createCampaign(
   csv: Buffer = SAMPLE_CSV,
   opts: { start?: boolean; review?: boolean } = {},
 ): Promise<string> {
-  const r = await h.app.inject({ method: "POST", url: "/campaigns", payload: { name, reviewPromptsBeforeScoring: opts.review ?? false } });
+  const r = await h.app.inject({
+    method: "POST",
+    url: "/campaigns",
+    payload: { name, reviewPromptsBeforeScoring: opts.review ?? false },
+  });
   if (r.statusCode !== 201) throw new Error(`create failed: ${r.body}`);
   const id = r.json<{ id: string }>().id;
   const icp = multipart("icp.pdf", "application/pdf", SAMPLE_ICP);
@@ -128,7 +144,11 @@ export async function createCampaign(
   return id;
 }
 
-export async function waitFor<T>(fn: () => Promise<T | undefined | false | null>, timeoutMs = 60_000, everyMs = 100): Promise<T> {
+export async function waitFor<T>(
+  fn: () => Promise<T | undefined | false | null>,
+  timeoutMs = 60_000,
+  everyMs = 100,
+): Promise<T> {
   const t0 = Date.now();
   for (;;) {
     const v = await fn();
@@ -138,7 +158,12 @@ export async function waitFor<T>(fn: () => Promise<T | undefined | false | null>
   }
 }
 
-export async function waitForStatus(h: TestHarness, id: string, statuses: string[], timeoutMs = 90_000): Promise<string> {
+export async function waitForStatus(
+  h: TestHarness,
+  id: string,
+  statuses: string[],
+  timeoutMs = 90_000,
+): Promise<string> {
   return waitFor(async () => {
     const r = await q1<{ status: string }>(h.ctx.pool, "SELECT status FROM campaigns WHERE id = $1", [id]);
     return r && statuses.includes(r.status) ? r.status : undefined;

@@ -45,7 +45,10 @@ export class LlmCallError extends Error {
 class Bucket {
   private tokens: number;
   private last = Date.now();
-  constructor(private readonly capacity: number, private readonly perMs: number) {
+  constructor(
+    private readonly capacity: number,
+    private readonly perMs: number,
+  ) {
     this.tokens = capacity;
   }
   private refill(): void {
@@ -136,7 +139,12 @@ export class LlmRouter {
     this.limit = pLimit(Math.max(1, opts.concurrency));
     for (const p of providers) {
       if (!p.apiKey || !p.baseURL) continue;
-      const client = new OpenAI({ apiKey: p.apiKey, baseURL: p.baseURL, maxRetries: 0, timeout: opts.timeoutMs });
+      const client = new OpenAI({
+        apiKey: p.apiKey,
+        baseURL: p.baseURL,
+        maxRetries: 0,
+        timeout: opts.timeoutMs,
+      });
       for (const model of p.models) {
         this.slots.push({
           provider: p.name,
@@ -183,7 +191,10 @@ export class LlmRouter {
         rpm: p.rpm,
         tpm: p.tpm,
         rpd: p.rpd,
-        exhaustedUntil: slots.length > 0 && slots.every((s) => s.exhaustedUntil > Date.now()) ? new Date(until).toISOString() : null,
+        exhaustedUntil:
+          slots.length > 0 && slots.every((s) => s.exhaustedUntil > Date.now())
+            ? new Date(until).toISOString()
+            : null,
       };
     });
   }
@@ -197,7 +208,14 @@ export class LlmRouter {
     const t0 = Date.now();
     const text = mockRespond(req.kind, req.items ?? [], req.icp ?? null);
     const tokensIn = estimateTokens(req.messages);
-    return { text, provider: "mock", model: "mock-heuristic", tokensIn, tokensOut: Math.ceil(text.length / 4), latencyMs: Date.now() - t0 };
+    return {
+      text,
+      provider: "mock",
+      model: "mock-heuristic",
+      tokensIn,
+      tokensOut: Math.ceil(text.length / 4),
+      latencyMs: Date.now() - t0,
+    };
   }
 
   private available(s: Slot, now: number): boolean {
@@ -244,7 +262,8 @@ export class LlmRouter {
   }
 
   private async callReal(req: LlmRequest): Promise<LlmResponse> {
-    if (this.slots.length === 0) throw new LlmCallError("No LLM provider configured (set an API key or LLM_MOCK=true)");
+    if (this.slots.length === 0)
+      throw new LlmCallError("No LLM provider configured (set an API key or LLM_MOCK=true)");
     const est = estimateTokens(req.messages) + req.maxTokens;
     let hardFailures = 0;
     let lastErr: unknown;
@@ -274,7 +293,16 @@ export class LlmRouter {
           latencyMs: Date.now() - t0,
         };
         this.opts.log.info(
-          { provider: out.provider, model: out.model, kind: req.kind, items: req.items?.length ?? 0, latencyMs: out.latencyMs, tokensIn: out.tokensIn, tokensOut: out.tokensOut, outcome: "ok" },
+          {
+            provider: out.provider,
+            model: out.model,
+            kind: req.kind,
+            items: req.items?.length ?? 0,
+            latencyMs: out.latencyMs,
+            tokensIn: out.tokensIn,
+            tokensOut: out.tokensOut,
+            outcome: "ok",
+          },
           "llm call",
         );
         if (!text.trim()) throw new LlmCallError("empty completion");
@@ -284,13 +312,28 @@ export class LlmRouter {
         const status = (e as { status?: number }).status;
         const msg = String((e as Error).message ?? e).slice(0, 300);
         const headers = (e as { headers?: Headers }).headers;
-        this.opts.log.warn({ provider: slot.provider, model: slot.model, kind: req.kind, status, latencyMs: Date.now() - t0, outcome: "error", err: msg }, "llm call failed");
+        this.opts.log.warn(
+          {
+            provider: slot.provider,
+            model: slot.model,
+            kind: req.kind,
+            status,
+            latencyMs: Date.now() - t0,
+            outcome: "error",
+            err: msg,
+          },
+          "llm call failed",
+        );
         if (status === 429) {
           const retryAfter = parseDuration(headers?.get?.("retry-after")) ?? null;
-          if (/per day|daily|RPD|requests per day|quota|exceeded your current|credits/i.test(msg) && !/per minute|RPM|TPM/i.test(msg)) {
+          if (
+            /per day|daily|RPD|requests per day|quota|exceeded your current|credits/i.test(msg) &&
+            !/per minute|RPM|TPM/i.test(msg)
+          ) {
             slot.exhaustedUntil = Date.now() + Math.max(retryAfter ?? 0, 60 * 60_000);
           } else {
-            slot.cooldownUntil = Date.now() + jitter(retryAfter ?? Math.min(60_000, 2_000 * 2 ** Math.min(attempt, 5)));
+            slot.cooldownUntil =
+              Date.now() + jitter(retryAfter ?? Math.min(60_000, 2_000 * 2 ** Math.min(attempt, 5)));
             slot.rpm.drain();
           }
           continue;
@@ -321,7 +364,9 @@ export class LlmRouter {
         await sleep(jitter(1_000 * 2 ** hardFailures));
       }
     }
-    throw new LlmCallError(`LLM call failed: ${String((lastErr as Error)?.message ?? lastErr).slice(0, 200)}`);
+    throw new LlmCallError(
+      `LLM call failed: ${String((lastErr as Error)?.message ?? lastErr).slice(0, 200)}`,
+    );
   }
 
   private readHeaders(slot: Slot, h: Headers, est: number): void {

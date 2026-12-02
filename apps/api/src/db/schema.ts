@@ -22,11 +22,22 @@ const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 export const campaignStatus = pgEnum("campaign_status", CAMPAIGN_STATUSES);
 export const campaignStage = pgEnum("campaign_stage", CAMPAIGN_STAGES);
-export const preprocessStatus = pgEnum("preprocess_status", ["ok", "blank_email", "malformed_email", "duplicate_email"]);
+export const preprocessStatus = pgEnum("preprocess_status", [
+  "ok",
+  "blank_email",
+  "malformed_email",
+  "duplicate_email",
+]);
 export const fitValue = pgEnum("fit_value", ["fit", "no_fit", "error"]);
 export const titleTier = pgEnum("title_tier", ["primary", "secondary", "none"]);
 export const personalCheck = pgEnum("personal_check", ["pass", "fail", "exception_keep"]);
-export const domainCheck = pgEnum("domain_check", ["match", "variant_match", "llm_match", "ambiguous", "mismatch"]);
+export const domainCheck = pgEnum("domain_check", [
+  "match",
+  "variant_match",
+  "llm_match",
+  "ambiguous",
+  "mismatch",
+]);
 export const finalStatus = pgEnum("final_status", FINAL_STATUSES);
 export const promptKind = pgEnum("prompt_kind", ["company_fit", "title_fit"]);
 export const promptSource = pgEnum("prompt_source", ["auto", "edited", "template_fallback"]);

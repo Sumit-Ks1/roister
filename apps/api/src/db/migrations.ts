@@ -116,7 +116,7 @@ CREATE TABLE leads (
   company_prompt_id uuid,
   title_prompt_id uuid
 );
--- Lead rows are ~2 KB: try to compress/toast the raw jsonb aggressively to save Neon storage.
+-- Lead rows are ~2 KB: move the raw jsonb out of line (superseded by 0002: 256 also pushed the small text columns out).
 ALTER TABLE leads SET (toast_tuple_target = 256);
 CREATE INDEX leads_status_idx ON leads (campaign_id, final_status, id);
 CREATE INDEX leads_company_idx ON leads (campaign_id, company_key);
@@ -216,6 +216,16 @@ CREATE TABLE app_settings (
   value jsonb NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+`,
+  },
+  {
+    id: "0002_toast_target",
+    // With toast_tuple_target = 256 Postgres kept toasting until rows were under 256 bytes, which also moved
+    // email_norm, company_key, title_norm … out of line: every read became a TOAST lookup and a sort of 24k
+    // emails took ~10 s. 1024 still moves the ~2 KB raw jsonb out (keeping the heap small for list scans)
+    // while the remaining ~400-byte row stays inline. Applies to rows written from now on.
+    sql: /* sql */ `
+ALTER TABLE leads SET (toast_tuple_target = 1024);
 `,
   },
 ];

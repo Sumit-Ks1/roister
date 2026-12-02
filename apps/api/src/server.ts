@@ -12,7 +12,9 @@ async function main(): Promise<void> {
   const log = pino({
     level: env.LOG_LEVEL,
     redact: { paths: ["req.headers.authorization", "*.email", "*.apiKey"], remove: true },
-    ...(env.isProd ? {} : { transport: { target: "pino-pretty", options: { singleLine: true, translateTime: "HH:MM:ss" } } }),
+    ...(env.isProd
+      ? {}
+      : { transport: { target: "pino-pretty", options: { singleLine: true, translateTime: "HH:MM:ss" } } }),
   });
 
   const migrationUrl = env.DATABASE_URL_UNPOOLED || env.DATABASE_URL;
@@ -21,9 +23,18 @@ async function main(): Promise<void> {
 
   const pool = createPool(env);
   const providers = loadProviders(env);
-  const llm = new LlmRouter(providers, { mock: env.llmMock, concurrency: env.LLM_CONCURRENCY, timeoutMs: env.LLM_TIMEOUT_MS, log });
-  if (!llm.hasProviders) log.warn("No LLM provider configured: prompts fall back to ICP templates and scoring will wait for quota");
-  if (env.llmMock) log.warn("LLM_MOCK=true: using the deterministic keyword heuristic instead of a real model");
+  const llm = new LlmRouter(providers, {
+    mock: env.llmMock,
+    concurrency: env.LLM_CONCURRENCY,
+    timeoutMs: env.LLM_TIMEOUT_MS,
+    log,
+  });
+  if (!llm.hasProviders)
+    log.warn(
+      "No LLM provider configured: prompts fall back to ICP templates and scoring will wait for quota",
+    );
+  if (env.llmMock)
+    log.warn("LLM_MOCK=true: using the deterministic keyword heuristic instead of a real model");
 
   const ctx: AppContext = { env, pool, db: createDb(pool), llm, log, wake: () => undefined };
   let worker: Worker | null = null;
@@ -38,7 +49,16 @@ async function main(): Promise<void> {
     await app.listen({ port: env.PORT, host: env.HOST });
   }
   if (worker) await worker.start();
-  log.info({ mode: env.WORKER_MODE, providers: llm.status().filter((p) => p.configured).map((p) => p.name) }, "roister api ready");
+  log.info(
+    {
+      mode: env.WORKER_MODE,
+      providers: llm
+        .status()
+        .filter((p) => p.configured)
+        .map((p) => p.name),
+    },
+    "roister api ready",
+  );
 
   let closing = false;
   const shutdown = async (signal: string) => {

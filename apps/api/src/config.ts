@@ -59,15 +59,25 @@ export interface ProviderConfig {
   jsonMode: boolean;
 }
 
-const PROVIDER_DEFAULTS: Record<string, { baseURL: string; model: string; rpm: number; tpm: number; rpd: number }> = {
+const PROVIDER_DEFAULTS: Record<
+  string,
+  { baseURL: string; model: string; rpm: number; tpm: number; rpd: number }
+> = {
   gemini: {
     baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
-    model: "gemini-2.5-flash-lite",
+    // 2.5 Flash-Lite is only served to projects that used it before; new keys get 3.5 (404 → next model).
+    model: "gemini-3.5-flash-lite,gemini-2.5-flash-lite",
     rpm: 15,
     tpm: 250_000,
+    rpd: 500,
+  },
+  groq: {
+    baseURL: "https://api.groq.com/openai/v1",
+    model: "openai/gpt-oss-20b",
+    rpm: 30,
+    tpm: 8000,
     rpd: 1000,
   },
-  groq: { baseURL: "https://api.groq.com/openai/v1", model: "openai/gpt-oss-20b", rpm: 30, tpm: 8000, rpd: 1000 },
   openrouter: {
     baseURL: "https://openrouter.ai/api/v1",
     model: "openai/gpt-oss-20b:free",

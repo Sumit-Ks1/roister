@@ -1,7 +1,10 @@
 import { parse } from "csv-parse/sync";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MIGRATIONS } from "../src/db/migrations.js";
 import { q, q1 } from "../src/db/pool.js";
 import { saveSettings, defaultSettings, resetSettingsCache } from "../src/services/common.js";
+import { exportCsv } from "../src/services/leads.js";
+import { ExportQuerySchema } from "@roister/shared";
 import {
   counters,
   createCampaign,
@@ -63,7 +66,11 @@ describe("full pipeline on the sample CSV (mock LLM)", () => {
       [baselineId],
     );
     expect(st.find((s) => s.final_status === "pending")).toBeUndefined();
-    const fl = await q1<{ n: number }>(h.ctx.pool, "SELECT count(*)::int AS n FROM final_leads WHERE campaign_id = $1", [baselineId]);
+    const fl = await q1<{ n: number }>(
+      h.ctx.pool,
+      "SELECT count(*)::int AS n FROM final_leads WHERE campaign_id = $1",
+      [baselineId],
+    );
     expect(fl!.n).toBe(k.final_qualified);
   });
 
@@ -78,7 +85,13 @@ describe("full pipeline on the sample CSV (mock LLM)", () => {
   });
 
   it("computes data checks for every preprocessed lead (drawer) with spec-table outcomes", async () => {
-    const rows = await q<{ email_norm: string; personal_email_check: string; domain_check: string; first_name_clean: string; company_name_clean: string }>(
+    const rows = await q<{
+      email_norm: string;
+      personal_email_check: string;
+      domain_check: string;
+      first_name_clean: string;
+      company_name_clean: string;
+    }>(
       h.ctx.pool,
       `SELECT email_norm, personal_email_check, domain_check, first_name_clean, company_name_clean FROM leads
        WHERE campaign_id = $1 AND email_norm IN ('jane@gmail.com','jamie@gmail.com','lee@otherco.com','pat@acme.io','jane@acme.com','robin@northwind.com')`,
@@ -131,40 +144,78 @@ describe("full pipeline on the sample CSV (mock LLM)", () => {
     expect(Object.keys(srcRows[0]!).length).toBe(49);
   });
 
+  it("returns the database connection when an export is abandoned mid-stream", async () => {
+    const busy = () => h.ctx.pool.totalCount - h.ctx.pool.idleCount;
+    const before = busy();
+    for (let i = 0; i < 8; i++) {
+      // more aborted downloads than the pool has connections: a leak would hang the query below
+      const { stream } = await exportCsv(h.ctx, baselineId, ExportQuerySchema.parse({ scope: "all" }));
+      for await (const _chunk of stream) break; // break destroys the stream, like a client disconnect
+    }
+    await waitFor(async () => busy() <= before, 5_000);
+    expect((await q1<{ n: number }>(h.ctx.pool, "SELECT 1 AS n"))?.n).toBe(1);
+  });
+
   it("serves leads with filters, lead detail, prompts and overview", async () => {
-    const list = await h.app.inject({ method: "GET", url: `/campaigns/${baselineId}/leads?status=qualified&pageSize=10` });
+    const list = await h.app.inject({
+      method: "GET",
+      url: `/campaigns/${baselineId}/leads?status=qualified&pageSize=10`,
+    });
     const body = list.json<{ items: { id: string; finalStatus: string }[]; total: number }>();
     expect(body.total).toBe(baseline.final_qualified);
     expect(body.items.every((i) => i.finalStatus === "qualified")).toBe(true);
-    const dropped = await h.app.inject({ method: "GET", url: `/campaigns/${baselineId}/leads?status=dropped_blank_email` });
+    const dropped = await h.app.inject({
+      method: "GET",
+      url: `/campaigns/${baselineId}/leads?status=dropped_blank_email`,
+    });
     expect(dropped.json<{ total: number }>().total).toBe(114);
     const search = await h.app.inject({ method: "GET", url: `/campaigns/${baselineId}/leads?q=otherco` });
     expect(search.json<{ total: number }>().total).toBe(3);
-    const detail = await h.app.inject({ method: "GET", url: `/campaigns/${baselineId}/leads/${body.items[0]!.id}` });
+    const detail = await h.app.inject({
+      method: "GET",
+      url: `/campaigns/${baselineId}/leads/${body.items[0]!.id}`,
+    });
     expect(detail.statusCode).toBe(200);
     expect(detail.json<{ companyResult: unknown }>().companyResult).toBeTruthy();
     const prompts = await h.app.inject({ method: "GET", url: `/campaigns/${baselineId}/prompts` });
-    const p = prompts.json<{ companyFit: { current: { instructions: string } }; usedByFinalList: { companyPromptId: string } }>();
+    const p = prompts.json<{
+      companyFit: { current: { instructions: string } };
+      usedByFinalList: { companyPromptId: string };
+    }>();
     expect(p.companyFit.current.instructions).toContain("Market Research");
     expect(p.usedByFinalList.companyPromptId).toBeTruthy();
     const d = await h.app.inject({ method: "GET", url: `/campaigns/${baselineId}` });
-    expect(d.json<{ progress: number; status: string }>()).toMatchObject({ progress: 100, status: "completed" });
+    expect(d.json<{ progress: number; status: string }>()).toMatchObject({
+      progress: 100,
+      status: "completed",
+    });
   });
 
   it("edits a prompt (new version) and re-runs from title fit reusing the cache", async () => {
     const put = await h.app.inject({
       method: "PUT",
       url: `/campaigns/${baselineId}/prompts/title_fit`,
-      payload: { instructions: "Primary: Chief Marketing Officer, Director of Sales. Secondary: VP of Strategy, Sales Manager. Edited." },
+      payload: {
+        instructions:
+          "Primary: Chief Marketing Officer, Director of Sales. Secondary: VP of Strategy, Sales Manager. Edited.",
+      },
     });
     expect(put.statusCode).toBe(200);
-    const rr = await h.app.inject({ method: "POST", url: `/campaigns/${baselineId}/rerun`, payload: { fromStage: "title_fit" } });
+    const rr = await h.app.inject({
+      method: "POST",
+      url: `/campaigns/${baselineId}/rerun`,
+      payload: { fromStage: "title_fit" },
+    });
     expect(rr.statusCode).toBe(200);
     expect(await waitForStatus(h, baselineId, ["completed", "failed"])).toBe("completed");
     const k = await counters(h, baselineId);
     assertInvariants(k);
     expect(k.company_fit_leads).toBe(baseline.company_fit_leads);
-    const v = await q1<{ n: number }>(h.ctx.pool, "SELECT count(*)::int AS n FROM campaign_prompts WHERE campaign_id = $1 AND kind = 'title_fit'", [baselineId]);
+    const v = await q1<{ n: number }>(
+      h.ctx.pool,
+      "SELECT count(*)::int AS n FROM campaign_prompts WHERE campaign_id = $1 AND kind = 'title_fit'",
+      [baselineId],
+    );
     expect(v!.n).toBe(2);
   });
 
@@ -176,11 +227,23 @@ describe("full pipeline on the sample CSV (mock LLM)", () => {
     expect(k.final_qualified).toBeGreaterThan(0);
     // Same results as the baseline's company stage, with no LLM batches planned.
     expect(k.company_fit_leads).toBe(baseline.company_fit_leads);
-    const batches = await q1<{ n: number }>(h.ctx.pool, "SELECT count(*)::int AS n FROM job_batches WHERE campaign_id = $1 AND stage = 'company_fit'", [id]);
+    const batches = await q1<{ n: number }>(
+      h.ctx.pool,
+      "SELECT count(*)::int AS n FROM job_batches WHERE campaign_id = $1 AND stage = 'company_fit'",
+      [id],
+    );
     expect(batches!.n).toBe(0);
-    const ev = await q1<{ message: string }>(h.ctx.pool, "SELECT message FROM campaign_events WHERE campaign_id = $1 AND message LIKE 'Company fit: %unique%'", [id]);
+    const ev = await q1<{ message: string }>(
+      h.ctx.pool,
+      "SELECT message FROM campaign_events WHERE campaign_id = $1 AND message LIKE 'Company fit: %unique%'",
+      [id],
+    );
     expect(ev!.message).toMatch(/, 0 to score with the LLM$/);
-    const stats = await q1<{ calls: number }>(h.ctx.pool, "SELECT coalesce((llm_stats->>'calls')::int, 0) AS calls FROM campaigns WHERE id = $1", [id]);
+    const stats = await q1<{ calls: number }>(
+      h.ctx.pool,
+      "SELECT coalesce((llm_stats->>'calls')::int, 0) AS calls FROM campaigns WHERE id = $1",
+      [id],
+    );
     expect(stats!.calls).toBe(0);
     expect(base.final_qualified).toBeGreaterThan(0);
   });
@@ -189,7 +252,12 @@ describe("full pipeline on the sample CSV (mock LLM)", () => {
 describe("pause / resume / crash recovery", () => {
   beforeAll(async () => {
     resetSettingsCache();
-    await saveSettings(h.ctx, { ...defaultSettings(h.ctx), companyBatchSize: 4, titleBatchSize: 5, llmConcurrency: 2 });
+    await saveSettings(h.ctx, {
+      ...defaultSettings(h.ctx),
+      companyBatchSize: 4,
+      titleBatchSize: 5,
+      llmConcurrency: 2,
+    });
   });
   afterAll(async () => {
     h.llm.delayMs = 0;
@@ -221,14 +289,22 @@ describe("pause / resume / crash recovery", () => {
     expect(mid!.done).toBeLessThan(mid!.total);
     // Nothing runs while paused.
     await new Promise((r) => setTimeout(r, 400));
-    const still = await q1<{ n: number }>(h.ctx.pool, "SELECT count(*)::int AS n FROM job_batches WHERE campaign_id = $1 AND status = 'running'", [id]);
+    const still = await q1<{ n: number }>(
+      h.ctx.pool,
+      "SELECT count(*)::int AS n FROM job_batches WHERE campaign_id = $1 AND status = 'running'",
+      [id],
+    );
     expect(still!.n).toBe(0);
     h.llm.delayMs = 0;
     expect((await h.app.inject({ method: "POST", url: `/campaigns/${id}/resume` })).statusCode).toBe(200);
     expect(await waitForStatus(h, id, ["completed", "failed"])).toBe("completed");
     const k = await counters(h, id);
     assertInvariants(k);
-    expect({ ...k }).toEqual({ ...baseline, companies_total: k.companies_total, titles_total: k.titles_total });
+    expect({ ...k }).toEqual({
+      ...baseline,
+      companies_total: k.companies_total,
+      titles_total: k.titles_total,
+    });
   });
 
   it("recovers from a crash mid-batch and finishes with identical counts", async () => {
@@ -246,7 +322,11 @@ describe("pause / resume / crash recovery", () => {
     });
     h.llm.hang = true; // in-flight LLM calls never return, like a killed process
     h.worker.crash(); // in-flight batches stay 'running' with the dead instance's lock
-    const orphaned = await q1<{ n: number }>(h.ctx.pool, "SELECT count(*)::int AS n FROM job_batches WHERE campaign_id = $1 AND status = 'running'", [id]);
+    const orphaned = await q1<{ n: number }>(
+      h.ctx.pool,
+      "SELECT count(*)::int AS n FROM job_batches WHERE campaign_id = $1 AND status = 'running'",
+      [id],
+    );
     expect(orphaned!.n).toBeGreaterThan(0);
     h.llm.delayMs = 0;
     h.llm.hang = false;
@@ -257,7 +337,11 @@ describe("pause / resume / crash recovery", () => {
     expect(k.final_qualified).toBe(baseline.final_qualified);
     expect(k.company_fit_leads).toBe(baseline.company_fit_leads);
     expect(k.title_fit_leads).toBe(baseline.title_fit_leads);
-    const events = await q<{ message: string }>(h.ctx.pool, "SELECT message FROM campaign_events WHERE campaign_id = $1", [id]);
+    const events = await q<{ message: string }>(
+      h.ctx.pool,
+      "SELECT message FROM campaign_events WHERE campaign_id = $1",
+      [id],
+    );
     expect(events.some((e) => /Recovered \d+ interrupted batch/.test(e.message))).toBe(true);
   });
 });
@@ -315,6 +399,6 @@ describe("robustness", () => {
     const r = await h.app.inject({ method: "GET", url: "/healthz" });
     expect(r.json<{ ok: boolean }>().ok).toBe(true);
     const ready = await h.app.inject({ method: "GET", url: "/readyz" });
-    expect(ready.json<{ migration: string }>().migration).toBe("0001_init");
+    expect(ready.json<{ migration: string }>().migration).toBe(MIGRATIONS.at(-1)!.id);
   });
 });

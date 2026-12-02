@@ -8,7 +8,13 @@ import { processIcp } from "../pipeline/icp.js";
 import { postChecksStage } from "../pipeline/post-checks.js";
 import { runPreprocess } from "../pipeline/preprocess.js";
 import { titleFitStage } from "../pipeline/title-fit.js";
-import { CAMPAIGN_ROW_SQL, type BatchRow, type BatchStage, type BatchStageName, type CampaignRow } from "../pipeline/types.js";
+import {
+  CAMPAIGN_ROW_SQL,
+  type BatchRow,
+  type BatchStage,
+  type BatchStageName,
+  type CampaignRow,
+} from "../pipeline/types.js";
 import { addEvent, getSettings } from "../services/common.js";
 
 const BATCH_STAGES = new Set<string>(["company_fit", "title_fit", "post_checks"]);
@@ -88,9 +94,9 @@ export class Worker {
 
   private async beat(): Promise<void> {
     if (this.inflight.size === 0 || this.crashed) return;
-    await q(this.ctx.pool, "UPDATE job_batches SET heartbeat_at = now() WHERE id = ANY($1::bigint[])", [[...this.inflight]]).catch(
-      () => undefined,
-    );
+    await q(this.ctx.pool, "UPDATE job_batches SET heartbeat_at = now() WHERE id = ANY($1::bigint[])", [
+      [...this.inflight],
+    ]).catch(() => undefined);
   }
 
   /** Boot recovery: requeue interrupted batches and resume campaigns ("from the last completed batch"). */
@@ -117,10 +123,12 @@ export class Worker {
     );
     const byCampaign = new Map<string, number>();
     for (const r of requeued) byCampaign.set(r.campaign_id, (byCampaign.get(r.campaign_id) ?? 0) + 1);
-    for (const [id, n] of byCampaign) await addEvent(pool, id, `Recovered ${n} interrupted batch(es) after a restart`, "warn");
+    for (const [id, n] of byCampaign)
+      await addEvent(pool, id, `Recovered ${n} interrupted batch(es) after a restart`, "warn");
     const icp = await q<{ id: string }>(pool, "SELECT id FROM campaigns WHERE icp_status = 'processing'");
     for (const r of icp) void processIcp(this.ctx, r.id).catch(() => undefined);
-    if (requeued.length || resumed.length) log.info({ requeued: requeued.length, resumed: resumed.length }, "worker recovery");
+    if (requeued.length || resumed.length)
+      log.info({ requeued: requeued.length, resumed: resumed.length }, "worker recovery");
     this.wake();
   }
 
@@ -130,9 +138,12 @@ export class Worker {
       this.wakeFlag = false;
       let ids: string[];
       try {
-        ids = (await q<{ id: string }>(pool, "SELECT id FROM campaigns WHERE status IN ('queued','running') ORDER BY created_at")).map(
-          (r) => r.id,
-        );
+        ids = (
+          await q<{ id: string }>(
+            pool,
+            "SELECT id FROM campaigns WHERE status IN ('queued','running') ORDER BY created_at",
+          )
+        ).map((r) => r.id);
       } catch (e) {
         log.warn({ err: (e as Error).message }, "worker: cannot list campaigns");
         await this.sleep(5_000);
@@ -157,13 +168,20 @@ export class Worker {
           const msg = (e as Error).message ?? String(e);
           log.error({ campaignId: id, err: msg, attempt: n }, "worker step failed");
           if (n >= 5) {
-            await q(pool, "UPDATE campaigns SET status = 'failed', error = $2, updated_at = now() WHERE id = $1", [id, msg.slice(0, 500)]).catch(
-              () => undefined,
-            );
+            await q(
+              pool,
+              "UPDATE campaigns SET status = 'failed', error = $2, updated_at = now() WHERE id = $1",
+              [id, msg.slice(0, 500)],
+            ).catch(() => undefined);
             await addEvent(pool, id, `Processing failed: ${msg}`, "error").catch(() => undefined);
             this.errors.delete(id);
           } else {
-            await addEvent(pool, id, `Transient error (attempt ${n}/5), retrying: ${msg.slice(0, 200)}`, "warn").catch(() => undefined);
+            await addEvent(
+              pool,
+              id,
+              `Transient error (attempt ${n}/5), retrying: ${msg.slice(0, 200)}`,
+              "warn",
+            ).catch(() => undefined);
             await this.sleep(2_000 * n);
           }
         }
@@ -178,14 +196,20 @@ export class Worker {
     const c = await q1<CampaignRow>(pool, CAMPAIGN_ROW_SQL, [id]);
     if (!c || (c.status !== "queued" && c.status !== "running")) return false;
     if (c.pause_requested) {
-      await q(pool, "UPDATE campaigns SET status = 'paused', pause_requested = false, updated_at = now() WHERE id = $1", [id]);
+      await q(
+        pool,
+        "UPDATE campaigns SET status = 'paused', pause_requested = false, updated_at = now() WHERE id = $1",
+        [id],
+      );
       await addEvent(pool, id, `Paused (stage: ${c.stage.replace("_", " ")})`);
       return true;
     }
     if (c.status === "queued") {
-      await q(pool, "UPDATE campaigns SET status = 'running', started_at = coalesce(started_at, now()), updated_at = now() WHERE id = $1", [
-        id,
-      ]);
+      await q(
+        pool,
+        "UPDATE campaigns SET status = 'running', started_at = coalesce(started_at, now()), updated_at = now() WHERE id = $1",
+        [id],
+      );
       c.status = "running";
     }
     const s = await getSettings(this.ctx);
@@ -203,7 +227,11 @@ export class Worker {
         await runFinalize(this.ctx, id);
         return true;
       case "done":
-        await q(pool, "UPDATE campaigns SET status = 'completed', completed_at = coalesce(completed_at, now()) WHERE id = $1", [id]);
+        await q(
+          pool,
+          "UPDATE campaigns SET status = 'completed', completed_at = coalesce(completed_at, now()) WHERE id = $1",
+          [id],
+        );
         return true;
       default:
         if (BATCH_STAGES.has(c.stage)) return this.batchStep(c, s, share);
@@ -217,15 +245,20 @@ export class Worker {
       try {
         await processIcp(this.ctx, c.id);
       } catch (e) {
-        await q(pool, "UPDATE campaigns SET status = 'failed', error = $2, updated_at = now() WHERE id = $1", [
-          c.id,
-          `ICP processing failed: ${(e as Error).message}`.slice(0, 500),
-        ]);
+        await q(
+          pool,
+          "UPDATE campaigns SET status = 'failed', error = $2, updated_at = now() WHERE id = $1",
+          [c.id, `ICP processing failed: ${(e as Error).message}`.slice(0, 500)],
+        );
       }
       return true;
     }
     if (c.review_prompts_before_scoring && !c.prompts_approved) {
-      await q(pool, "UPDATE campaigns SET status = 'awaiting_prompt_review', updated_at = now() WHERE id = $1 AND status = 'running'", [c.id]);
+      await q(
+        pool,
+        "UPDATE campaigns SET status = 'awaiting_prompt_review', updated_at = now() WHERE id = $1 AND status = 'running'",
+        [c.id],
+      );
       await addEvent(pool, c.id, "Prompts generated — waiting for review and approval before scoring");
       return true;
     }
@@ -319,17 +352,21 @@ export class Worker {
       const { pool, log } = this.ctx;
       if (e instanceof QuotaExhaustedError) {
         // Not the batch's fault: give the attempt back and requeue.
-        await q(pool, "UPDATE job_batches SET status = 'pending', locked_by = NULL, attempts = greatest(attempts - 1, 0) WHERE id = $1", [b.id]);
+        await q(
+          pool,
+          "UPDATE job_batches SET status = 'pending', locked_by = NULL, attempts = greatest(attempts - 1, 0) WHERE id = $1",
+          [b.id],
+        );
         throw e;
       }
       const msg = (e as Error).message ?? String(e);
       log.error({ campaignId: c.id, batch: b.batch_no, stage: stage.stage, err: msg }, "batch failed");
       const terminal = b.attempts >= MAX_BATCH_ATTEMPTS;
-      await q(pool, "UPDATE job_batches SET status = $2::batch_status, locked_by = NULL, error = $3 WHERE id = $1", [
-        b.id,
-        terminal ? "failed" : "pending",
-        msg.slice(0, 500),
-      ]);
+      await q(
+        pool,
+        "UPDATE job_batches SET status = $2::batch_status, locked_by = NULL, error = $3 WHERE id = $1",
+        [b.id, terminal ? "failed" : "pending", msg.slice(0, 500)],
+      );
       await addEvent(
         pool,
         c.id,
@@ -346,7 +383,10 @@ export class Worker {
 
   private async enterQuotaWait(campaignId: string, err: QuotaExhaustedError): Promise<void> {
     const { pool, env } = this.ctx;
-    const delay = Math.min(Math.max(err.retryAt.getTime() - Date.now(), 5_000), env.QUOTA_RETRY_SECONDS * 1000);
+    const delay = Math.min(
+      Math.max(err.retryAt.getTime() - Date.now(), 5_000),
+      env.QUOTA_RETRY_SECONDS * 1000,
+    );
     const at = new Date(Date.now() + delay);
     const r = await q(
       pool,
@@ -355,7 +395,12 @@ export class Worker {
       [campaignId, at],
     );
     if (r.length === 0) return;
-    await addEvent(pool, campaignId, `LLM quota exhausted on all providers — waiting, next retry at ${at.toISOString().slice(11, 19)} UTC`, "warn");
+    await addEvent(
+      pool,
+      campaignId,
+      `LLM quota exhausted on all providers — waiting, next retry at ${at.toISOString().slice(11, 19)} UTC`,
+      "warn",
+    );
     this.scheduleQuotaRetry(campaignId, delay);
   }
 

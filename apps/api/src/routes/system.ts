@@ -10,17 +10,25 @@ const bootedAt = Date.now();
 export function requireAdmin(ctx: AppContext, req: FastifyRequest): void {
   const token = ctx.env.ADMIN_TOKEN;
   if (!token) return;
-  if (req.headers.authorization !== `Bearer ${token}`) throw new HttpError(401, "unauthorized", "Admin token required");
+  if (req.headers.authorization !== `Bearer ${token}`)
+    throw new HttpError(401, "unauthorized", "Admin token required");
 }
 
 export const systemRoutes =
   (ctx: AppContext): FastifyPluginAsync =>
   async (app) => {
     // Keep-alive target: must NOT touch the database (Neon scale-to-zero).
-    app.get("/healthz", async () => ({ ok: true, uptime: Math.round((Date.now() - bootedAt) / 1000) }));
+    app.get("/healthz", async () => ({
+      ok: true,
+      uptime: Math.round((Date.now() - bootedAt) / 1000),
+      rssMb: Math.round(process.memoryUsage.rss() / 1048576),
+    }));
 
     app.get("/readyz", async () => {
-      const r = await q1<{ id: string }>(ctx.pool, "SELECT id FROM schema_migrations ORDER BY id DESC LIMIT 1");
+      const r = await q1<{ id: string }>(
+        ctx.pool,
+        "SELECT id FROM schema_migrations ORDER BY id DESC LIMIT 1",
+      );
       return { ok: true, migration: r?.id ?? null };
     });
 

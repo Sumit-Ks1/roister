@@ -199,7 +199,13 @@ export interface LeadDetail extends LeadRow {
     gateResult: string | null;
     gateReason: string | null;
   } | null;
-  titleResult: { fit: FitValue | null; tier: string | null; confidence: number | null; reason: string | null; source: string | null } | null;
+  titleResult: {
+    fit: FitValue | null;
+    tier: string | null;
+    confidence: number | null;
+    reason: string | null;
+    source: string | null;
+  } | null;
   original: Record<string, string>;
   cleaned: Record<string, string>;
 }
@@ -284,7 +290,8 @@ export type ExportQuery = z.infer<typeof ExportQuerySchema>;
 
 export const REQUIRED_CSV_COLUMNS = ["Email", "Title", "Company Name"] as const;
 export const RECOMMENDED_CSV_COLUMNS = ["Company Website", "First Name"] as const;
-export const CSV_MAX_BYTES = 100 * 1024 * 1024;
+// ~2 KB per row with the 49-column structure: 50k rows ≈ 100 MB, so leave headroom. Import is streamed, so size does not affect memory.
+export const CSV_MAX_BYTES = 250 * 1024 * 1024;
 export const PDF_MAX_BYTES = 10 * 1024 * 1024;
 
 export const EXPORT_APPENDED_COLUMNS = [

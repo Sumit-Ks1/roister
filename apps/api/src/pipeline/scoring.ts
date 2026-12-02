@@ -104,7 +104,10 @@ export async function scoreWithLlm<P extends object, R extends { id: string }>(
 
 /** Mark a batch done (inside the result transaction). */
 export async function markBatchDone(c: pg.PoolClient, batchId: number): Promise<void> {
-  await c.query("UPDATE job_batches SET status = 'done', done_at = now(), locked_by = NULL, error = NULL WHERE id = $1", [batchId]);
+  await c.query(
+    "UPDATE job_batches SET status = 'done', done_at = now(), locked_by = NULL, error = NULL WHERE id = $1",
+    [batchId],
+  );
 }
 
 const promptCache = new Map<string, string>();
@@ -112,17 +115,26 @@ export async function promptText(ctx: AppContext, promptId: string | null | unde
   if (!promptId) throw new Error("No prompt available for this stage");
   const hit = promptCache.get(promptId);
   if (hit) return hit;
-  const row = await q1<{ instructions: string }>(ctx.pool, "SELECT instructions FROM campaign_prompts WHERE id = $1", [promptId]);
+  const row = await q1<{ instructions: string }>(
+    ctx.pool,
+    "SELECT instructions FROM campaign_prompts WHERE id = $1",
+    [promptId],
+  );
   if (!row) throw new Error(`Prompt ${promptId} not found`);
   promptCache.set(promptId, row.instructions);
   return row.instructions;
 }
 
-export async function nextBatchNo(c: pg.PoolClient | pg.Pool, campaignId: string, stage: string): Promise<number> {
-  const r = await q<{ n: number }>(c, "SELECT coalesce(max(batch_no), 0)::int AS n FROM job_batches WHERE campaign_id = $1 AND stage = $2", [
-    campaignId,
-    stage,
-  ]);
+export async function nextBatchNo(
+  c: pg.PoolClient | pg.Pool,
+  campaignId: string,
+  stage: string,
+): Promise<number> {
+  const r = await q<{ n: number }>(
+    c,
+    "SELECT coalesce(max(batch_no), 0)::int AS n FROM job_batches WHERE campaign_id = $1 AND stage = $2",
+    [campaignId, stage],
+  );
   return (r[0]?.n ?? 0) + 1;
 }
 
@@ -144,9 +156,13 @@ export async function insertBatches(
   }
 }
 
-export async function setStageMeta(c: pg.PoolClient | pg.Pool, campaignId: string, patch: Record<string, unknown>): Promise<void> {
-  await c.query("UPDATE campaigns SET stage_meta = stage_meta || $2::jsonb, updated_at = now() WHERE id = $1", [
-    campaignId,
-    JSON.stringify(patch),
-  ]);
+export async function setStageMeta(
+  c: pg.PoolClient | pg.Pool,
+  campaignId: string,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  await c.query(
+    "UPDATE campaigns SET stage_meta = stage_meta || $2::jsonb, updated_at = now() WHERE id = $1",
+    [campaignId, JSON.stringify(patch)],
+  );
 }

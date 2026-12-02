@@ -23,7 +23,10 @@ export function defaultSettings(ctx: Pick<AppContext, "env">): Settings {
 
 export async function getSettings(ctx: Pick<AppContext, "env" | "pool">): Promise<Settings> {
   if (cached && Date.now() - cached.at < 30_000) return cached.value;
-  const row = await q1<{ value: Partial<Settings> }>(ctx.pool, "SELECT value FROM app_settings WHERE key = 'global'");
+  const row = await q1<{ value: Partial<Settings> }>(
+    ctx.pool,
+    "SELECT value FROM app_settings WHERE key = 'global'",
+  );
   const value = { ...defaultSettings(ctx), ...(row?.value ?? {}) };
   cached = { value, at: Date.now() };
   return value;
@@ -78,7 +81,12 @@ export async function bumpStats(
   );
 }
 
-export function statsDelta(r: { provider: string; model: string; tokensIn: number; tokensOut: number }): Record<string, number> {
+export function statsDelta(r: {
+  provider: string;
+  model: string;
+  tokensIn: number;
+  tokensOut: number;
+}): Record<string, number> {
   const p = `${r.provider}/${r.model}`;
   return {
     calls: 1,
@@ -96,7 +104,9 @@ export function statsDelta(r: { provider: string; model: string; tokensIn: numbe
 export function canonicalJson(v: unknown): string {
   return JSON.stringify(v, (_k, x: unknown) =>
     x && typeof x === "object" && !Array.isArray(x)
-      ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      ? Object.fromEntries(
+          Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
       : x,
   );
 }
@@ -114,12 +124,17 @@ export function cacheKey(kind: string, instructions: string, payload: unknown): 
     .digest("hex");
 }
 
-export async function cacheGetMany<T>(client: pg.Pool | pg.PoolClient, keys: string[]): Promise<Map<string, T>> {
+export async function cacheGetMany<T>(
+  client: pg.Pool | pg.PoolClient,
+  keys: string[],
+): Promise<Map<string, T>> {
   const out = new Map<string, T>();
   for (let i = 0; i < keys.length; i += 5000) {
-    const rows = await q<{ key: string; result: T }>(client, "SELECT key, result FROM llm_cache WHERE key = ANY($1::text[])", [
-      keys.slice(i, i + 5000),
-    ]);
+    const rows = await q<{ key: string; result: T }>(
+      client,
+      "SELECT key, result FROM llm_cache WHERE key = ANY($1::text[])",
+      [keys.slice(i, i + 5000)],
+    );
     for (const r of rows) out.set(r.key, r.result);
   }
   return out;

@@ -17,7 +17,15 @@ import { addEvent, HttpError } from "./common.js";
 
 type CampaignRecord = typeof campaigns.$inferSelect;
 
-const ORDER: Exclude<CampaignStage, "done">[] = ["import", "preprocess", "prompts", "company_fit", "title_fit", "post_checks", "finalize"];
+const ORDER: Exclude<CampaignStage, "done">[] = [
+  "import",
+  "preprocess",
+  "prompts",
+  "company_fit",
+  "title_fit",
+  "post_checks",
+  "finalize",
+];
 
 export function countersOf(c: CampaignRecord): Counters {
   return {
@@ -66,7 +74,11 @@ export function llmStatsOf(raw: Record<string, number>): LlmStats {
 }
 
 /** Weighted overall % (import 10, preprocess 5, prompts 5, company 45, title 25, post 5, finalize 5). */
-export function progressPercent(c: Pick<CampaignRecord, "status" | "stage" | "imported">, stageDone: number, stageTotal: number): number {
+export function progressPercent(
+  c: Pick<CampaignRecord, "status" | "stage" | "imported">,
+  stageDone: number,
+  stageTotal: number,
+): number {
   if (c.status === "completed" || c.stage === "done") return 100;
   if (c.status === "draft" && c.stage === "import") return 0;
   const idx = ORDER.indexOf(c.stage as Exclude<CampaignStage, "done">);
@@ -78,7 +90,11 @@ export function progressPercent(c: Pick<CampaignRecord, "status" | "stage" | "im
   return Math.min(99, Math.round(pct * 10) / 10);
 }
 
-async function stageBatchStats(ctx: AppContext, id: string, stage: string): Promise<{ done: number; total: number; recent: number }> {
+async function stageBatchStats(
+  ctx: AppContext,
+  id: string,
+  stage: string,
+): Promise<{ done: number; total: number; recent: number }> {
   if (!["company_fit", "title_fit", "post_checks"].includes(stage)) return { done: 0, total: 0, recent: 0 };
   const r = await q1<{ done: number; total: number; recent: number }>(
     ctx.pool,
@@ -96,7 +112,11 @@ export async function loadCampaign(ctx: AppContext, id: string): Promise<Campaig
   return c;
 }
 
-export async function getProgress(ctx: AppContext, id: string, c?: CampaignRecord): Promise<CampaignProgress> {
+export async function getProgress(
+  ctx: AppContext,
+  id: string,
+  c?: CampaignRecord,
+): Promise<CampaignProgress> {
   const camp = c ?? (await loadCampaign(ctx, id));
   const bs = await stageBatchStats(ctx, id, camp.stage);
   const events = await q<{ at: Date; level: ActivityEntry["level"]; message: string }>(
@@ -106,8 +126,15 @@ export async function getProgress(ctx: AppContext, id: string, c?: CampaignRecor
   );
   // ETA from rolling throughput of the last 2 minutes (current stage).
   const remaining = bs.total - bs.done;
-  const eta = bs.recent > 0 && remaining > 0 ? Math.round(remaining / (bs.recent / 120)) : remaining === 0 && bs.total > 0 ? 0 : null;
-  const icpStatus = (["none", "processing", "ready", "failed"].includes(camp.icpStatus) ? camp.icpStatus : "none") as CampaignProgress["icpStatus"];
+  const eta =
+    bs.recent > 0 && remaining > 0
+      ? Math.round(remaining / (bs.recent / 120))
+      : remaining === 0 && bs.total > 0
+        ? 0
+        : null;
+  const icpStatus = (
+    ["none", "processing", "ready", "failed"].includes(camp.icpStatus) ? camp.icpStatus : "none"
+  ) as CampaignProgress["icpStatus"];
   return {
     id: camp.id,
     name: camp.name,
@@ -145,7 +172,11 @@ export async function getDetail(ctx: AppContext, id: string): Promise<CampaignDe
   };
 }
 
-export async function listCampaigns(ctx: AppContext, cursor?: string, limit = 50): Promise<{ items: CampaignListItem[]; nextCursor: string | null }> {
+export async function listCampaigns(
+  ctx: AppContext,
+  cursor?: string,
+  limit = 50,
+): Promise<{ items: CampaignListItem[]; nextCursor: string | null }> {
   let where;
   if (cursor) {
     const [ts, cid] = Buffer.from(cursor, "base64url").toString().split("|");
@@ -190,7 +221,9 @@ export async function listCampaigns(ctx: AppContext, cursor?: string, limit = 50
   }
   const lastRow = page[page.length - 1];
   const nextCursor =
-    rows.length > limit && lastRow ? Buffer.from(`${lastRow.createdAt.toISOString()}|${lastRow.id}`).toString("base64url") : null;
+    rows.length > limit && lastRow
+      ? Buffer.from(`${lastRow.createdAt.toISOString()}|${lastRow.id}`).toString("base64url")
+      : null;
   return { items, nextCursor };
 }
 
@@ -198,10 +231,16 @@ export async function listCampaigns(ctx: AppContext, cursor?: string, limit = 50
 
 export async function startCampaign(ctx: AppContext, id: string): Promise<void> {
   const c = await loadCampaign(ctx, id);
-  if (c.status !== "draft") throw new HttpError(409, "invalid_state", `Cannot start a campaign that is ${c.status}`);
-  if (!c.csvFilename || c.stage === "import") throw new HttpError(400, "missing_csv", "Upload the leads CSV first");
+  if (c.status !== "draft")
+    throw new HttpError(409, "invalid_state", `Cannot start a campaign that is ${c.status}`);
+  if (!c.csvFilename || c.stage === "import")
+    throw new HttpError(400, "missing_csv", "Upload the leads CSV first");
   if (!c.icpFilename) throw new HttpError(400, "missing_icp", "Upload the ICP PDF first");
-  await q(ctx.pool, "UPDATE campaigns SET status = 'queued', error = NULL, pause_requested = false, updated_at = now() WHERE id = $1", [id]);
+  await q(
+    ctx.pool,
+    "UPDATE campaigns SET status = 'queued', error = NULL, pause_requested = false, updated_at = now() WHERE id = $1",
+    [id],
+  );
   await addEvent(ctx.pool, id, "Processing queued");
   ctx.wake();
 }
@@ -212,7 +251,11 @@ export async function pauseCampaign(ctx: AppContext, id: string): Promise<void> 
     await q(ctx.pool, "UPDATE campaigns SET pause_requested = true, updated_at = now() WHERE id = $1", [id]);
     await addEvent(ctx.pool, id, "Pause requested — finishing in-flight batches");
   } else if (["queued", "waiting_for_quota", "awaiting_prompt_review"].includes(c.status)) {
-    await q(ctx.pool, "UPDATE campaigns SET status = 'paused', pause_requested = false, quota_retry_at = NULL, updated_at = now() WHERE id = $1", [id]);
+    await q(
+      ctx.pool,
+      "UPDATE campaigns SET status = 'paused', pause_requested = false, quota_retry_at = NULL, updated_at = now() WHERE id = $1",
+      [id],
+    );
     await addEvent(ctx.pool, id, "Paused");
   } else if (c.status !== "paused") {
     throw new HttpError(409, "invalid_state", `Cannot pause a campaign that is ${c.status}`);
@@ -224,9 +267,17 @@ export async function resumeCampaign(ctx: AppContext, id: string): Promise<void>
   if (c.status === "running" && c.pauseRequested) {
     await q(ctx.pool, "UPDATE campaigns SET pause_requested = false, updated_at = now() WHERE id = $1", [id]);
   } else if (c.status === "paused" || (c.status === "failed" && c.stage !== "import")) {
-    await q(ctx.pool, "UPDATE campaigns SET status = 'running', pause_requested = false, error = NULL, updated_at = now() WHERE id = $1", [id]);
+    await q(
+      ctx.pool,
+      "UPDATE campaigns SET status = 'running', pause_requested = false, error = NULL, updated_at = now() WHERE id = $1",
+      [id],
+    );
     // A failed campaign resumes from its last completed batch: requeue failed batches of the current stage.
-    await q(ctx.pool, "UPDATE job_batches SET status = 'pending', attempts = 0 WHERE campaign_id = $1 AND status = 'failed'", [id]);
+    await q(
+      ctx.pool,
+      "UPDATE job_batches SET status = 'pending', attempts = 0 WHERE campaign_id = $1 AND status = 'failed'",
+      [id],
+    );
   } else {
     throw new HttpError(409, "invalid_state", `Cannot resume a campaign that is ${c.status}`);
   }
@@ -236,9 +287,13 @@ export async function resumeCampaign(ctx: AppContext, id: string): Promise<void>
 
 export async function cancelCampaign(ctx: AppContext, id: string): Promise<void> {
   const c = await loadCampaign(ctx, id);
-  if (["completed", "cancelled"].includes(c.status)) throw new HttpError(409, "invalid_state", `Campaign is already ${c.status}`);
+  if (["completed", "cancelled"].includes(c.status))
+    throw new HttpError(409, "invalid_state", `Campaign is already ${c.status}`);
   await tx(ctx.pool, async (t) => {
-    await t.query("UPDATE campaigns SET status = 'cancelled', pause_requested = false, quota_retry_at = NULL, updated_at = now() WHERE id = $1", [id]);
+    await t.query(
+      "UPDATE campaigns SET status = 'cancelled', pause_requested = false, quota_retry_at = NULL, updated_at = now() WHERE id = $1",
+      [id],
+    );
     await t.query("DELETE FROM job_batches WHERE campaign_id = $1 AND status = 'pending'", [id]);
     await addEvent(t, id, "Cancelled", "warn");
   });
@@ -262,7 +317,8 @@ export async function rerunFrom(ctx: AppContext, id: string, from: RerunStage): 
   const c = await loadCampaign(ctx, id);
   if (["running", "queued", "uploading", "waiting_for_quota"].includes(c.status))
     throw new HttpError(409, "invalid_state", "Pause or wait for the campaign to finish before re-running");
-  if (c.stage === "import" || c.imported === 0) throw new HttpError(409, "invalid_state", "Nothing to re-run yet");
+  if (c.stage === "import" || c.imported === 0)
+    throw new HttpError(409, "invalid_state", "Nothing to re-run yet");
   const order: RerunStage[] = ["company_fit", "title_fit", "post_checks"];
   const fromIdx = order.indexOf(from);
   const curIdx = ORDER.indexOf(c.stage as Exclude<CampaignStage, "done">);
@@ -270,15 +326,23 @@ export async function rerunFrom(ctx: AppContext, id: string, from: RerunStage): 
     throw new HttpError(409, "invalid_state", `The campaign has not reached ${from.replace("_", " ")} yet`);
   await tx(ctx.pool, async (t) => {
     const stages = order.slice(fromIdx);
-    await t.query("DELETE FROM job_batches WHERE campaign_id = $1 AND stage = ANY($2::campaign_stage[])", [id, stages]);
+    await t.query("DELETE FROM job_batches WHERE campaign_id = $1 AND stage = ANY($2::campaign_stage[])", [
+      id,
+      stages,
+    ]);
     await t.query("DELETE FROM final_leads WHERE campaign_id = $1", [id]);
     if (fromIdx <= 0) {
       await t.query("DELETE FROM campaign_companies WHERE campaign_id = $1", [id]);
-      await t.query("UPDATE leads SET company_fit = NULL, company_prompt_id = NULL WHERE campaign_id = $1", [id]);
+      await t.query("UPDATE leads SET company_fit = NULL, company_prompt_id = NULL WHERE campaign_id = $1", [
+        id,
+      ]);
     }
     if (fromIdx <= 1) {
       await t.query("DELETE FROM campaign_titles WHERE campaign_id = $1", [id]);
-      await t.query("UPDATE leads SET title_fit = NULL, title_tier = NULL, title_prompt_id = NULL WHERE campaign_id = $1", [id]);
+      await t.query(
+        "UPDATE leads SET title_fit = NULL, title_tier = NULL, title_prompt_id = NULL WHERE campaign_id = $1",
+        [id],
+      );
     }
     await t.query(
       `UPDATE leads SET personal_email_check = NULL, domain_check = NULL, domain_check_reason = NULL,
@@ -313,4 +377,3 @@ export async function deleteCampaign(ctx: AppContext, id: string): Promise<void>
   const r = await ctx.db.delete(campaigns).where(eq(campaigns.id, id)).returning({ id: campaigns.id });
   if (r.length === 0) throw new HttpError(404, "not_found", "Campaign not found");
 }
-

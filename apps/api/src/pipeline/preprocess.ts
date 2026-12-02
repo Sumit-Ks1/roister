@@ -9,17 +9,23 @@ import { addEvent } from "../services/common.js";
  */
 export async function runPreprocess(ctx: AppContext, campaignId: string): Promise<void> {
   await tx(ctx.pool, async (c) => {
+    // A nested loop is never right for the email self-join; guard against stale statistics.
+    await c.query("SET LOCAL enable_nestloop = off");
     await c.query(
       `UPDATE leads SET preprocess_status = 'ok', final_status = 'pending'
        WHERE campaign_id = $1 AND preprocess_status = 'duplicate_email'`,
       [campaignId],
     );
+    // Same result as ROW_NUMBER() OVER (PARTITION BY email_norm ORDER BY row_number) > 1, but hash-aggregated
+    // instead of sorting every email (row_number is unique per campaign, so the first occurrence is min(row_number)).
     await c.query(
-      `WITH ranked AS (
-         SELECT id, ROW_NUMBER() OVER (PARTITION BY email_norm ORDER BY row_number, id) AS rn
-         FROM leads WHERE campaign_id = $1 AND preprocess_status = 'ok')
+      `WITH firsts AS (
+         SELECT email_norm, min(row_number) AS first_row
+         FROM leads WHERE campaign_id = $1 AND preprocess_status = 'ok'
+         GROUP BY email_norm HAVING count(*) > 1)
        UPDATE leads l SET preprocess_status = 'duplicate_email', final_status = 'dropped_duplicate_email'
-       FROM ranked r WHERE l.id = r.id AND r.rn > 1`,
+       FROM firsts f
+       WHERE l.campaign_id = $1 AND l.preprocess_status = 'ok' AND l.email_norm = f.email_norm AND l.row_number > f.first_row`,
       [campaignId],
     );
     const counts = await q1<{ imported: number; blank: number; malformed: number; dup: number; ok: number }>(

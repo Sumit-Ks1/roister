@@ -1,5 +1,7 @@
+import { once } from "node:events";
 import type { Readable } from "node:stream";
-import { parse } from "csv-parse";
+import { finished } from "node:stream/promises";
+import { from as copyFrom } from "pg-copy-streams";
 import {
   classifyEmail,
   cleanCompanyName,
@@ -17,6 +19,7 @@ import {
 import type { AppContext } from "../context.js";
 import { q } from "../db/pool.js";
 import { addEvent, HttpError } from "../services/common.js";
+import { CsvTooLargeRecordError, readCsv } from "./csv.js";
 
 const BATCH = 1000;
 const FIELD_LABELS: Record<string, string> = { email: "Email", title: "Title", companyName: "Company Name" };
@@ -42,10 +45,12 @@ interface LeadInsert {
   final_status: "pending" | "dropped_blank_email" | "dropped_malformed_email";
 }
 
-/** Per-row derivations done in Node while streaming (cheap, deterministic). */
+/**
+ * Per-row derivations done in Node while streaming (cheap, deterministic). `record` is the row keyed by header
+ * WITHOUT empty values (stored as-is in `raw`; a missing key reads as "", so derivations are unaffected).
+ */
 export function deriveLead(rowNumber: number, record: Record<string, string>, map: ColumnMap): LeadInsert {
-  const raw: Record<string, string> = {};
-  for (const [k, v] of Object.entries(record)) if (v !== "" && v !== undefined && v !== null) raw[k] = v;
+  const raw = record;
   const emailRaw = field(record, map, "email");
   const email = classifyEmail(emailRaw);
   const website = field(record, map, "companyWebsite");
@@ -65,7 +70,8 @@ export function deriveLead(rowNumber: number, record: Record<string, string>, ma
   if (map.organization && map.organization !== map.companyName)
     clean[map.organization] = cleanCompanyName(field(record, map, "organization"));
   if (map.companyNameForEmails)
-    clean[map.companyNameForEmails] = cleanCompanyName(field(record, map, "companyNameForEmails")) || companyClean;
+    clean[map.companyNameForEmails] =
+      cleanCompanyName(field(record, map, "companyNameForEmails")) || companyClean;
 
   return {
     row_number: rowNumber,
@@ -77,7 +83,11 @@ export function deriveLead(rowNumber: number, record: Record<string, string>, ma
     title,
     title_norm: normalizeTitle(title),
     company_name: companyName,
-    company_key: companyKeyFor({ companyDomain, emailDomain: email.status === "ok" ? email.domain : null, companyName }),
+    company_key: companyKeyFor({
+      companyDomain,
+      emailDomain: email.status === "ok" ? email.domain : null,
+      companyName,
+    }),
     company_domain: companyDomain,
     website,
     first_name_clean: first,
@@ -86,21 +96,55 @@ export function deriveLead(rowNumber: number, record: Record<string, string>, ma
     company_name_clean: companyClean,
     preprocess_status: email.status,
     final_status:
-      email.status === "blank_email" ? "dropped_blank_email" : email.status === "malformed_email" ? "dropped_malformed_email" : "pending",
+      email.status === "blank_email"
+        ? "dropped_blank_email"
+        : email.status === "malformed_email"
+          ? "dropped_malformed_email"
+          : "pending",
   };
 }
 
-const INSERT_SQL = `
-INSERT INTO leads (campaign_id, row_number, raw, clean, email_raw, email_norm, email_domain, title, title_norm,
+const COPY_SQL = `COPY leads (campaign_id, row_number, raw, clean, email_raw, email_norm, email_domain, title, title_norm,
   company_name, company_key, company_domain, website, first_name_clean, last_name_clean, full_name_clean,
-  company_name_clean, preprocess_status, final_status)
-SELECT $1, x.row_number, x.raw, x.clean, x.email_raw, x.email_norm, x.email_domain, x.title, x.title_norm,
-  x.company_name, x.company_key, x.company_domain, x.website, x.first_name_clean, x.last_name_clean, x.full_name_clean,
-  x.company_name_clean, x.preprocess_status::preprocess_status, x.final_status::final_status
-FROM jsonb_to_recordset($2::jsonb) AS x(row_number int, raw jsonb, clean jsonb, email_raw text, email_norm text,
-  email_domain text, title text, title_norm text, company_name text, company_key text, company_domain text, website text,
-  first_name_clean text, last_name_clean text, full_name_clean text, company_name_clean text,
-  preprocess_status text, final_status text)`;
+  company_name_clean, preprocess_status, final_status) FROM STDIN`;
+
+/** One value in COPY text format: \N for NULL; backslash, tab, LF and CR escaped; NUL (invalid in Postgres text) dropped. */
+export function copyValue(v: string | number | null): string {
+  if (v === null) return "\\N";
+  const s = String(v);
+  if (!/[\\\t\n\r\0]/.test(s)) return s;
+  return s.replace(/[\\\t\n\r\0]/g, (c) =>
+    c === "\\" ? "\\\\" : c === "\t" ? "\\t" : c === "\n" ? "\\n" : c === "\r" ? "\\r" : "",
+  );
+}
+
+function copyLine(campaignId: string, l: LeadInsert): string {
+  return (
+    [
+      campaignId,
+      l.row_number,
+      JSON.stringify(l.raw),
+      JSON.stringify(l.clean),
+      l.email_raw,
+      l.email_norm,
+      l.email_domain,
+      l.title,
+      l.title_norm,
+      l.company_name,
+      l.company_key,
+      l.company_domain,
+      l.website,
+      l.first_name_clean,
+      l.last_name_clean,
+      l.full_name_clean,
+      l.company_name_clean,
+      l.preprocess_status,
+      l.final_status,
+    ]
+      .map(copyValue)
+      .join("\t") + "\n"
+  );
+}
 
 export interface ImportResult {
   totalRows: number;
@@ -113,8 +157,8 @@ export interface ImportResult {
 }
 
 /**
- * Stream a CSV straight into Postgres: csv-parse -> 1,000-row batches -> one INSERT each. The `for await`
- * loop gives natural backpressure (the upload is read only as fast as Postgres accepts rows).
+ * Stream a CSV straight into Postgres: readCsv -> per-row derivations -> one COPY. The `for await` loop gives
+ * natural backpressure (the upload is read only as fast as Postgres accepts rows).
  */
 export async function importCsv(
   ctx: AppContext,
@@ -136,66 +180,34 @@ export async function importCsv(
 
   let headers: string[] = [];
   let map: ColumnMap = {};
-  const skips: { records: number; error: string; raw: string }[] = [];
-  let skipCursor = 0;
-  let skipsBefore = 0;
-  let batch: LeadInsert[] = [];
+  const errors: { row_number: number; raw_excerpt: string; error: string }[] = [];
+  let parseErrors = 0;
   let imported = 0;
   let blank = 0;
   let malformed = 0;
   let maxOrdinal = 0;
 
-  const parser = input.pipe(
-    parse({
-      bom: true,
-      columns: (h: string[]) => {
-        const seen = new Map<string, number>();
-        headers = h.map((x) => {
-          const name = String(x ?? "").replace(/^\uFEFF/, "").trim() || "Column";
-          const n = (seen.get(name) ?? 0) + 1;
-          seen.set(name, n);
-          return n === 1 ? name : `${name} (${n})`;
-        });
-        map = mapColumns(headers);
-        const missing = missingRequired(map);
-        if (missing.length)
-          throw new HttpError(
-            400,
-            "missing_columns",
-            `CSV is missing required column(s): ${missing.map((m) => FIELD_LABELS[m] ?? m).join(", ")}`,
-          );
-        return headers;
-      },
-      relax_quotes: true,
-      // Accept CRLF and LF (files edited on different OSes can mix them).
-      record_delimiter: ["\r\n", "\n"],
-      skip_empty_lines: true,
-      skip_records_with_error: true,
-      info: true,
-      raw: true,
-      max_record_size: 1_000_000,
-      on_skip: (err, raw) => {
-        skips.push({
-          // CsvError carries parser context (records parsed so far) as untyped extra fields.
-          records: Number((err as unknown as { records?: number } | undefined)?.records ?? 0),
-          error: (err?.message ?? "unparseable row").slice(0, 300),
-          raw: (raw ?? "").slice(0, 500),
-        });
-        return undefined;
-      },
-    }),
-  );
+  const setHeaders = (h: string[]) => {
+    const seen = new Map<string, number>();
+    headers = h.map((x) => {
+      const name = x.trim() || "Column";
+      const n = (seen.get(name) ?? 0) + 1;
+      seen.set(name, n);
+      return n === 1 ? name : `${name} (${n})`;
+    });
+    map = mapColumns(headers);
+    const missing = missingRequired(map);
+    if (missing.length)
+      throw new HttpError(
+        400,
+        "missing_columns",
+        `CSV is missing required column(s): ${missing.map((m) => FIELD_LABELS[m] ?? m).join(", ")}`,
+      );
+  };
 
   const flushErrors = async () => {
-    // A skipped row's ordinal = good records parsed before it + skips before it + 1 (independent of timing).
-    const rows: { row_number: number; raw_excerpt: string; error: string }[] = [];
-    while (skipCursor < skips.length) {
-      const s = skips[skipCursor]!;
-      rows.push({ row_number: s.records + skipCursor + 1, raw_excerpt: s.raw, error: s.error });
-      skipCursor++;
-    }
-    if (rows.length === 0) return;
-    maxOrdinal = Math.max(maxOrdinal, ...rows.map((r) => r.row_number));
+    if (errors.length === 0) return;
+    const rows = errors.splice(0);
     await q(
       ctx.pool,
       `INSERT INTO import_errors (campaign_id, row_number, raw_excerpt, error)
@@ -204,47 +216,102 @@ export async function importCsv(
     );
   };
 
-  const flush = async () => {
-    const rows = batch;
-    batch = [];
-    if (rows.length) await q(ctx.pool, INSERT_SQL, [campaignId, JSON.stringify(rows)]);
+  const reportProgress = async () => {
     await flushErrors();
     await q(
       ctx.pool,
       `UPDATE campaigns SET imported = $2, total_rows = $3, parse_errors = $4, blank_email = $5, malformed_email = $6,
          heartbeat_at = now(), updated_at = now() WHERE id = $1`,
-      [campaignId, imported, maxOrdinal, skipCursor, blank, malformed],
+      [campaignId, imported, maxOrdinal, parseErrors, blank, malformed],
     );
   };
 
-  for await (const chunk of parser as AsyncIterable<{ record: Record<string, string>; info: { records: number } }>) {
-    const k = chunk.info.records;
-    while (skipsBefore < skips.length && (skips[skipsBefore]?.records ?? 0) < k) skipsBefore++;
-    const ordinal = k + skipsBefore;
-    maxOrdinal = Math.max(maxOrdinal, ordinal);
-    const lead = deriveLead(ordinal, chunk.record, map);
-    if (lead.preprocess_status === "blank_email") blank++;
-    else if (lead.preprocess_status === "malformed_email") malformed++;
-    imported++;
-    batch.push(lead);
-    if (batch.length >= BATCH) await flush();
+  const client = await ctx.pool.connect();
+  let clientBroken = false;
+  // One COPY for the whole file on a dedicated connection: Postgres ingests while we parse the next rows,
+  // the socket's backpressure keeps memory flat, and the import is atomic (a failure leaves no partial rows).
+  try {
+    const copy = client.query(copyFrom(COPY_SQL));
+    const copyDone = finished(copy);
+    copyDone.catch(() => undefined); // awaited below; avoid an unhandled rejection if the parser fails first
+    let buf = "";
+    let sinceProgress = 0;
+    try {
+      for await (const item of readCsv(input)) {
+        if (item.kind === "header") {
+          setHeaders(item.fields);
+          continue;
+        }
+        maxOrdinal = item.ordinal;
+        if (item.kind === "error") {
+          parseErrors++;
+          errors.push({ row_number: item.ordinal, raw_excerpt: item.raw, error: item.error.slice(0, 300) });
+        } else {
+          const record: Record<string, string> = {};
+          for (let i = 0; i < headers.length; i++) {
+            const v = item.fields[i]!;
+            if (v !== "") record[headers[i]!] = v;
+          }
+          const lead = deriveLead(item.ordinal, record, map);
+          if (lead.preprocess_status === "blank_email") blank++;
+          else if (lead.preprocess_status === "malformed_email") malformed++;
+          imported++;
+          buf += copyLine(campaignId, lead);
+          if (buf.length >= 256 * 1024) {
+            const ok = copy.write(buf);
+            buf = "";
+            if (!ok) await once(copy, "drain");
+          }
+        }
+        if (++sinceProgress >= BATCH) {
+          sinceProgress = 0;
+          await reportProgress();
+        }
+      }
+      if (buf) copy.write(buf);
+      copy.end();
+      await copyDone;
+    } catch (e) {
+      // Abort the COPY (the server rolls it back) and never return this connection to the pool mid-protocol.
+      clientBroken = true;
+      copy.destroy();
+      if (e instanceof CsvTooLargeRecordError) throw new HttpError(400, "row_too_large", e.message);
+      throw e;
+    }
+  } finally {
+    client.release(clientBroken);
   }
-  await flush();
+  await reportProgress();
   if (headers.length === 0) throw new HttpError(400, "empty_csv", "The CSV file is empty");
 
+  // Fresh statistics before the set-based stages: without them the planner still believes this campaign has
+  // no rows and can pick nested loops that make the duplicate self-join quadratic (minutes instead of < 1 s).
+  await q(ctx.pool, "ANALYZE leads");
   const ms = Date.now() - t0;
   await q(
     ctx.pool,
     `UPDATE campaigns SET status = 'draft', stage = 'preprocess', csv_headers = $2, column_map = $3, imported = $4,
        total_rows = $5, parse_errors = $6, blank_email = $7, malformed_email = $8, updated_at = now() WHERE id = $1`,
-    [campaignId, JSON.stringify(headers), JSON.stringify(map), imported, maxOrdinal, skipCursor, blank, malformed],
+    [
+      campaignId,
+      JSON.stringify(headers),
+      JSON.stringify(map),
+      imported,
+      maxOrdinal,
+      parseErrors,
+      blank,
+      malformed,
+    ],
   );
   await addEvent(
     ctx.pool,
     campaignId,
     `Imported ${imported.toLocaleString("en-US")} rows from ${filename} in ${(ms / 1000).toFixed(1)}s` +
-      (skipCursor ? ` (${skipCursor} unparseable row(s) recorded)` : ""),
+      (parseErrors ? ` (${parseErrors} unparseable row(s) recorded)` : ""),
   );
-  ctx.log.info({ campaignId, imported, parseErrors: skipCursor, ms, rowsPerSec: Math.round((imported / ms) * 1000) }, "csv import done");
-  return { totalRows: maxOrdinal, imported, parseErrors: skipCursor, blank, malformed, headers, ms };
+  ctx.log.info(
+    { campaignId, imported, parseErrors, ms, rowsPerSec: Math.round((imported / ms) * 1000) },
+    "csv import done",
+  );
+  return { totalRows: maxOrdinal, imported, parseErrors, blank, malformed, headers, ms };
 }

@@ -68,7 +68,21 @@ export async function runFinalize(ctx: AppContext, campaignId: string): Promise<
          personal_email_dropped = $11, domain_mismatch_dropped = $12, final_qualified = $13,
          stage = 'done', status = 'completed', completed_at = now(), pause_requested = false, error = NULL, updated_at = now()
        WHERE id = $1`,
-      [campaignId, k!.imported, k!.blank, k!.malformed, k!.dup, k!.after, k!.cfit, k!.cnofit, k!.tfit, k!.tnofit, k!.personal, k!.mismatch, k!.qualified],
+      [
+        campaignId,
+        k!.imported,
+        k!.blank,
+        k!.malformed,
+        k!.dup,
+        k!.after,
+        k!.cfit,
+        k!.cnofit,
+        k!.tfit,
+        k!.tnofit,
+        k!.personal,
+        k!.mismatch,
+        k!.qualified,
+      ],
     );
     await addEvent(t, campaignId, `Completed: ${k!.qualified} qualified leads saved to the final list`);
   });

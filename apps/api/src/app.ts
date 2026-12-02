@@ -55,7 +55,8 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((err, req, reply) => {
-    if (err instanceof HttpError) return reply.status(err.statusCode).send({ error: { code: err.code, message: err.message } });
+    if (err instanceof HttpError)
+      return reply.status(err.statusCode).send({ error: { code: err.code, message: err.message } });
     if (err instanceof ZodError) {
       const message = err.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ");
       return reply.status(400).send({ error: { code: "validation_error", message } });
@@ -71,9 +72,13 @@ export async function buildApp(ctx: AppContext): Promise<FastifyInstance> {
           : status >= 500 && ctx.env.isProd
             ? "Internal server error"
             : (e.message ?? "Error");
-    return reply.status(status).send({ error: { code: e.code ?? (status >= 500 ? "internal" : "bad_request"), message } });
+    return reply
+      .status(status)
+      .send({ error: { code: e.code ?? (status >= 500 ? "internal" : "bad_request"), message } });
   });
-  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: { code: "not_found", message: "Route not found" } }));
+  app.setNotFoundHandler((_req, reply) =>
+    reply.status(404).send({ error: { code: "not_found", message: "Route not found" } }),
+  );
 
   await app.register(systemRoutes(ctx));
   await app.register(campaignRoutes(ctx));

@@ -6,6 +6,7 @@ import {
   CreateCampaignSchema,
   ExportQuerySchema,
   LeadsQuerySchema,
+  CSV_MAX_BYTES,
   PDF_MAX_BYTES,
   RerunSchema,
   UpdatePromptSchema,
@@ -40,10 +41,24 @@ const KindParams = z.object({ id: z.uuid(), kind: z.enum(["company_fit", "title_
 const strictLimit = { rateLimit: { max: 20, timeWindow: "1 minute" } };
 const llmLimit = { rateLimit: { max: 30, timeWindow: "1 minute" } };
 
-const CSV_MIME = new Set(["text/csv", "application/csv", "text/plain", "application/vnd.ms-excel", "application/octet-stream", "text/x-csv"]);
+const CSV_MIME = new Set([
+  "text/csv",
+  "application/csv",
+  "text/plain",
+  "application/vnd.ms-excel",
+  "application/octet-stream",
+  "text/x-csv",
+]);
 
 function toPromptVersion(p: typeof campaignPrompts.$inferSelect): PromptVersion {
-  return { id: p.id, kind: p.kind, version: p.version, instructions: p.instructions, source: p.source, createdAt: p.createdAt.toISOString() };
+  return {
+    id: p.id,
+    kind: p.kind,
+    version: p.version,
+    instructions: p.instructions,
+    source: p.source,
+    createdAt: p.createdAt.toISOString(),
+  };
 }
 
 const contentDisposition = (filename: string) =>
@@ -62,7 +77,10 @@ export const campaignRoutes =
       const s = await getSettings(ctx);
       const [row] = await ctx.db
         .insert(campaigns)
-        .values({ name: body.name, reviewPromptsBeforeScoring: body.reviewPromptsBeforeScoring ?? s.reviewPromptsDefault })
+        .values({
+          name: body.name,
+          reviewPromptsBeforeScoring: body.reviewPromptsBeforeScoring ?? s.reviewPromptsDefault,
+        })
         .returning({ id: campaigns.id });
       await addEvent(ctx.pool, row!.id, `Campaign "${body.name}" created`);
       return reply.status(201).send({ id: row!.id });
@@ -82,11 +100,13 @@ export const campaignRoutes =
     app.put("/campaigns/:id/icp", { config: strictLimit }, async (req) => {
       const { id } = IdParams.parse(req.params);
       const c = await loadCampaign(ctx, id);
-      if (!["draft", "failed"].includes(c.status)) throw new HttpError(409, "invalid_state", "The ICP can only be changed before processing starts");
+      if (!["draft", "failed"].includes(c.status))
+        throw new HttpError(409, "invalid_state", "The ICP can only be changed before processing starts");
       const file = await req.file({ limits: { fileSize: PDF_MAX_BYTES, files: 1 } });
       if (!file) throw new HttpError(400, "no_file", "Attach the ICP PDF as multipart field 'file'");
       const buf = await file.toBuffer();
-      if (!/\.pdf$/i.test(file.filename) && file.mimetype !== "application/pdf") throw new HttpError(400, "invalid_file", "The ICP must be a PDF");
+      if (!/\.pdf$/i.test(file.filename) && file.mimetype !== "application/pdf")
+        throw new HttpError(400, "invalid_file", "The ICP must be a PDF");
       if (!isPdf(buf)) throw new HttpError(400, "invalid_file", "The file is not a valid PDF");
       await q(
         ctx.pool,
@@ -98,14 +118,17 @@ export const campaignRoutes =
       await q(ctx.pool, "DELETE FROM campaign_prompts WHERE campaign_id = $1", [id]);
       await addEvent(ctx.pool, id, `ICP uploaded: ${file.filename}`);
       // Parse + generate prompts in parallel with the CSV import.
-      void processIcp(ctx, id).catch((e: Error) => ctx.log.warn({ campaignId: id, err: e.message }, "ICP processing failed"));
+      void processIcp(ctx, id).catch((e: Error) =>
+        ctx.log.warn({ campaignId: id, err: e.message }, "ICP processing failed"),
+      );
       return { ok: true };
     });
 
     app.put("/campaigns/:id/csv", { config: strictLimit }, async (req) => {
       const { id } = IdParams.parse(req.params);
       const c = await loadCampaign(ctx, id);
-      if (!["draft", "failed"].includes(c.status)) throw new HttpError(409, "invalid_state", "The CSV can only be uploaded before processing starts");
+      if (!["draft", "failed"].includes(c.status))
+        throw new HttpError(409, "invalid_state", "The CSV can only be uploaded before processing starts");
       const file = await req.file();
       if (!file) throw new HttpError(400, "no_file", "Attach the leads CSV as multipart field 'file'");
       if (!/\.csv$/i.test(file.filename) && !CSV_MIME.has(file.mimetype)) {
@@ -114,14 +137,20 @@ export const campaignRoutes =
       }
       try {
         const r = await importCsv(ctx, id, file.filename.slice(0, 200), file.file);
-        if (file.file.truncated) throw new HttpError(413, "file_too_large", "CSV exceeds the 100 MB limit");
+        if (file.file.truncated)
+          throw new HttpError(
+            413,
+            "file_too_large",
+            `CSV exceeds the ${Math.round(CSV_MAX_BYTES / 1048576)} MB limit`,
+          );
         return r;
       } catch (e) {
         const msg = (e as Error).message ?? "Import failed";
-        await q(ctx.pool, "UPDATE campaigns SET status = 'draft', stage = 'import', csv_filename = NULL, error = $2, updated_at = now() WHERE id = $1", [
-          id,
-          `CSV import failed: ${msg}`.slice(0, 500),
-        ]);
+        await q(
+          ctx.pool,
+          "UPDATE campaigns SET status = 'draft', stage = 'import', csv_filename = NULL, error = $2, updated_at = now() WHERE id = $1",
+          [id, `CSV import failed: ${msg}`.slice(0, 500)],
+        );
         await q(ctx.pool, "DELETE FROM leads WHERE campaign_id = $1", [id]);
         await addEvent(ctx.pool, id, `CSV import failed: ${msg.slice(0, 200)}`, "error");
         throw e;
@@ -171,14 +200,22 @@ export const campaignRoutes =
       const meta = c.stageMeta as Record<string, unknown>;
       const pick = (kind: "company_fit" | "title_fit", currentId: string | null) => {
         const history = rows.filter((r) => r.kind === kind).map(toPromptVersion);
-        return { current: history.find((h) => h.id === currentId) ?? history[0] ?? null, history, wrapper: systemWrapperPreview(kind) };
+        return {
+          current: history.find((h) => h.id === currentId) ?? history[0] ?? null,
+          history,
+          wrapper: systemWrapperPreview(kind),
+        };
       };
       return {
         companyFit: pick("company_fit", c.currentCompanyPromptId),
         titleFit: pick("title_fit", c.currentTitlePromptId),
         usedByFinalList: {
-          companyPromptId: used[0]?.company_prompt_id ?? (typeof meta.company_fit_prompt_id === "string" ? meta.company_fit_prompt_id : null),
-          titlePromptId: used[0]?.title_prompt_id ?? (typeof meta.title_fit_prompt_id === "string" ? meta.title_fit_prompt_id : null),
+          companyPromptId:
+            used[0]?.company_prompt_id ??
+            (typeof meta.company_fit_prompt_id === "string" ? meta.company_fit_prompt_id : null),
+          titlePromptId:
+            used[0]?.title_prompt_id ??
+            (typeof meta.title_fit_prompt_id === "string" ? meta.title_fit_prompt_id : null),
         },
       };
     });
@@ -188,7 +225,11 @@ export const campaignRoutes =
       const { instructions } = UpdatePromptSchema.parse(req.body);
       await loadCampaign(ctx, id);
       const pid = await savePromptVersion(ctx, id, kind, instructions, "edited");
-      await addEvent(ctx.pool, id, `${kind === "company_fit" ? "Company" : "Title"}-fit prompt edited (new version)`);
+      await addEvent(
+        ctx.pool,
+        id,
+        `${kind === "company_fit" ? "Company" : "Title"}-fit prompt edited (new version)`,
+      );
       return { id: pid };
     });
 
@@ -239,7 +280,10 @@ export const campaignRoutes =
       if (!c.icpPdf) throw new HttpError(404, "not_found", "No ICP uploaded");
       return reply
         .header("Content-Type", "application/pdf")
-        .header("Content-Disposition", contentDisposition(c.icpFilename ?? "icp.pdf").replace("attachment", "inline"))
+        .header(
+          "Content-Disposition",
+          contentDisposition(c.icpFilename ?? "icp.pdf").replace("attachment", "inline"),
+        )
         .send(c.icpPdf);
     });
 
@@ -247,7 +291,12 @@ export const campaignRoutes =
       const { id } = IdParams.parse(req.params);
       const c = await loadCampaign(ctx, id);
       const parsed = c.icpJson ? IcpJsonSchema.safeParse(c.icpJson) : null;
-      return { status: c.icpStatus, error: c.icpError, icpText: c.icpText, icpJson: parsed?.success ? parsed.data : null };
+      return {
+        status: c.icpStatus,
+        error: c.icpError,
+        icpText: c.icpText,
+        icpJson: parsed?.success ? parsed.data : null,
+      };
     });
 
     app.get("/campaigns/:id/files/source.csv", async (req, reply) => {
@@ -262,7 +311,11 @@ export const campaignRoutes =
     app.get("/campaigns/:id/import-errors", async (req) => {
       const { id } = IdParams.parse(req.params);
       const rows = await ctx.db
-        .select({ rowNumber: importErrors.rowNumber, rawExcerpt: importErrors.rawExcerpt, error: importErrors.error })
+        .select({
+          rowNumber: importErrors.rowNumber,
+          rawExcerpt: importErrors.rawExcerpt,
+          error: importErrors.error,
+        })
         .from(importErrors)
         .where(and(eq(importErrors.campaignId, id)))
         .orderBy(asc(importErrors.rowNumber))

@@ -1,4 +1,4 @@
-import { Readable } from "node:stream";
+import { pipeline, Transform, type Readable } from "node:stream";
 import QueryStream from "pg-query-stream";
 import { stringify } from "csv-stringify";
 import { csvSafeCell } from "@roister/core";
@@ -52,7 +52,11 @@ const SORTS: Record<LeadsQuery["sort"], string> = {
   status: "l.final_status, l.row_number",
 };
 
-export async function listLeads(ctx: AppContext, campaignId: string, query: LeadsQuery): Promise<Paged<LeadRow>> {
+export async function listLeads(
+  ctx: AppContext,
+  campaignId: string,
+  query: LeadsQuery,
+): Promise<Paged<LeadRow>> {
   const { where, params } = buildWhere(campaignId, query);
   const offset = (query.page - 1) * query.pageSize;
   const rows = await q<{
@@ -73,7 +77,11 @@ export async function listLeads(ctx: AppContext, campaignId: string, query: Lead
      FROM leads l WHERE ${where} ORDER BY ${SORTS[query.sort]} LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, query.pageSize, offset],
   );
-  const total = await q1<{ n: number }>(ctx.pool, `SELECT count(*)::int AS n FROM leads l WHERE ${where}`, params);
+  const total = await q1<{ n: number }>(
+    ctx.pool,
+    `SELECT count(*)::int AS n FROM leads l WHERE ${where}`,
+    params,
+  );
   return {
     items: rows.map((r) => ({
       id: String(r.id),
@@ -128,20 +136,27 @@ export async function getLead(ctx: AppContext, campaignId: string, leadId: numbe
     domainCheck: (r.domain_check ?? null) as LeadDetail["domainCheck"],
     domainCheckReason: s("domain_check_reason"),
     finalStatus: r.final_status as LeadDetail["finalStatus"],
-    companyResult: r.c_gate !== null && r.c_gate !== undefined
-      ? {
-          fit: (r.c_fit ?? null) as LeadDetail["companyFit"],
-          confidence: r.c_conf === null ? null : Number(r.c_conf),
-          reason: s("c_reason"),
-          matchedSegment: s("c_seg"),
-          source: s("c_source"),
-          gateResult: s("c_gate"),
-          gateReason: s("c_gate_reason"),
-        }
-      : null,
+    companyResult:
+      r.c_gate !== null && r.c_gate !== undefined
+        ? {
+            fit: (r.c_fit ?? null) as LeadDetail["companyFit"],
+            confidence: r.c_conf === null ? null : Number(r.c_conf),
+            reason: s("c_reason"),
+            matchedSegment: s("c_seg"),
+            source: s("c_source"),
+            gateResult: s("c_gate"),
+            gateReason: s("c_gate_reason"),
+          }
+        : null,
     titleResult:
       companyFit === "fit" && r.t_fit !== undefined
-        ? { fit: (r.t_fit ?? null) as LeadDetail["titleFit"], tier: s("t_tier"), confidence: r.t_conf === null ? null : Number(r.t_conf), reason: s("t_reason"), source: s("t_source") }
+        ? {
+            fit: (r.t_fit ?? null) as LeadDetail["titleFit"],
+            tier: s("t_tier"),
+            confidence: r.t_conf === null ? null : Number(r.t_conf),
+            reason: s("t_reason"),
+            source: s("t_source"),
+          }
         : null,
     original: (r.raw ?? {}) as Record<string, string>,
     cleaned: (r.clean ?? {}) as Record<string, string>,
@@ -158,29 +173,29 @@ const slug = (s: string) =>
     .slice(0, 60) || "campaign";
 
 /** Stream rows from a DB cursor -> csv-stringify (BOM, injection-safe cells). Flat memory for any size. */
-async function streamRows(ctx: AppContext, sqlText: string, params: unknown[], headers: string[], pick: (row: Record<string, unknown>) => Record<string, unknown>): Promise<Readable> {
+async function streamRows(
+  ctx: AppContext,
+  sqlText: string,
+  params: unknown[],
+  headers: string[],
+  pick: (row: Record<string, unknown>) => Record<string, unknown>,
+): Promise<Readable> {
   const client = await ctx.pool.connect();
-  const qs = client.query(new QueryStream(sqlText, params, { batchSize: 500 }));
-  let released = false;
-  const release = () => {
-    if (!released) {
-      released = true;
-      client.release();
-    }
-  };
-  async function* records() {
-    try {
-      for await (const row of qs as AsyncIterable<Record<string, unknown>>) {
-        const obj = pick(row);
-        yield headers.map((h) => csvSafeCell(obj[h] ?? ""));
-      }
-    } finally {
-      release();
-    }
-  }
-  const out = Readable.from(records()).pipe(stringify({ header: true, columns: headers, bom: true }));
-  out.on("close", release);
-  out.on("error", release);
+  const rows = client.query(new QueryStream(sqlText, params, { batchSize: 500 }));
+  const toCells = new Transform({
+    objectMode: true,
+    transform(row: Record<string, unknown>, _enc, cb) {
+      const obj = pick(row);
+      cb(
+        null,
+        headers.map((h) => csvSafeCell(obj[h] ?? "")),
+      );
+    },
+  });
+  const out = stringify({ header: true, columns: headers, bom: true });
+  // pipeline (not .pipe) so a query error or a client disconnect destroys every stage: the response is
+  // aborted instead of hanging, and a connection with an unfinished cursor is discarded, not pooled.
+  pipeline(rows, toCells, out, (err) => client.release(err ? true : undefined));
   return out;
 }
 
@@ -205,17 +220,34 @@ export async function exportCsv(
     sqlText = "SELECT export_row FROM final_leads WHERE campaign_id = $1 ORDER BY row_number";
     params = [campaignId];
   } else {
-    const f: Filters = query.scope === "all" ? { companyFit: "all", titleFit: "all", status: "all", q: "" } : query;
+    const f: Filters =
+      query.scope === "all" ? { companyFit: "all", titleFit: "all", status: "all", q: "" } : query;
     const w = buildWhere(campaignId, f, ids);
     sqlText = `SELECT ${EXPORT_ROW_SQL} AS export_row FROM leads l ${EXPORT_JOINS_SQL} WHERE ${w.where} ORDER BY l.row_number`;
     params = w.params;
   }
-  const stream = await streamRows(ctx, sqlText, params, headers, (r) => (r.export_row ?? {}) as Record<string, unknown>);
-  const kind = query.scope === "qualified" && !ids?.length ? "qualified" : ids?.length ? "selected" : query.scope === "all" ? "all" : "filtered";
+  const stream = await streamRows(
+    ctx,
+    sqlText,
+    params,
+    headers,
+    (r) => (r.export_row ?? {}) as Record<string, unknown>,
+  );
+  const kind =
+    query.scope === "qualified" && !ids?.length
+      ? "qualified"
+      : ids?.length
+        ? "selected"
+        : query.scope === "all"
+          ? "all"
+          : "filtered";
   return { stream, filename: `${slug(c.name)}-${kind}-${date}.csv` };
 }
 
-export async function sourceCsv(ctx: AppContext, campaignId: string): Promise<{ stream: Readable; filename: string }> {
+export async function sourceCsv(
+  ctx: AppContext,
+  campaignId: string,
+): Promise<{ stream: Readable; filename: string }> {
   const c = await loadCampaign(ctx, campaignId);
   if (!c.csvHeaders.length) throw new HttpError(404, "not_found", "No CSV uploaded");
   const stream = await streamRows(

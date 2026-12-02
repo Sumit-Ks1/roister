@@ -13,7 +13,15 @@ import {
 import type { AppContext } from "../context.js";
 import { q, q1, tx } from "../db/pool.js";
 import { addEvent, bumpStats, cacheGetMany, cacheKey, chunk } from "../services/common.js";
-import { insertBatches, markBatchDone, nextBatchNo, promptText, scoreWithLlm, setStageMeta, type ScoreItem } from "./scoring.js";
+import {
+  insertBatches,
+  markBatchDone,
+  nextBatchNo,
+  promptText,
+  scoreWithLlm,
+  setStageMeta,
+  type ScoreItem,
+} from "./scoring.js";
 import type { BatchStage, CampaignRow } from "./types.js";
 
 type Payload = Omit<CompanyPayload, "id">;
@@ -32,7 +40,11 @@ UPDATE campaign_companies cc SET fit = x.fit::fit_value, confidence = x.confiden
 FROM jsonb_to_recordset($2::jsonb) AS x(key text, fit text, confidence real, reason text, segment text, source text)
 WHERE cc.campaign_id = $1 AND cc.company_key = x.key`;
 
-const toDecision = (key: string, r: Pick<CompanyResult, "fit" | "confidence" | "reason" | "segment">, source: "llm" | "cache"): CompanyDecision => ({
+const toDecision = (
+  key: string,
+  r: Pick<CompanyResult, "fit" | "confidence" | "reason" | "segment">,
+  source: "llm" | "cache",
+): CompanyDecision => ({
   key,
   fit: r.fit,
   confidence: r.confidence,
@@ -104,7 +116,14 @@ export function companyFitStage(ctx: AppContext): BatchStage {
       const pending: string[] = [];
       for (const co of companies) {
         if (co.gate_result === "fail") {
-          decided.push({ key: co.key, fit: "no_fit", confidence: 1, reason: co.gate_reason, segment: null, source: "gate" });
+          decided.push({
+            key: co.key,
+            fit: "no_fit",
+            confidence: 1,
+            reason: co.gate_reason,
+            segment: null,
+            source: "gate",
+          });
           continue;
         }
         const hit = cached.get(co.cacheKey);
@@ -125,7 +144,8 @@ export function companyFitStage(ctx: AppContext): BatchStage {
             [c.id, JSON.stringify(part.map(({ cacheKey: _ck, ...rest }) => rest))],
           );
         }
-        for (const part of chunk(decided, 2000)) await t.query(UPDATE_SQL, [c.id, JSON.stringify(part), promptId]);
+        for (const part of chunk(decided, 2000))
+          await t.query(UPDATE_SQL, [c.id, JSON.stringify(part), promptId]);
         await insertBatches(t, c.id, "company_fit", 1, chunk(pending, s.companyBatchSize));
         await t.query(
           `UPDATE campaigns SET companies_total = $2, companies_scored = $3, company_errors = 0, updated_at = now(),
@@ -158,7 +178,10 @@ export function companyFitStage(ctx: AppContext): BatchStage {
         payload: r.payload,
       }));
       // A batch re-run after a crash/quota wait reuses what was already scored.
-      const cached = await cacheGetMany<CompanyResult>(ctx.pool, items.map((i) => i.cacheKey));
+      const cached = await cacheGetMany<CompanyResult>(
+        ctx.pool,
+        items.map((i) => i.cacheKey),
+      );
       const decisions: CompanyDecision[] = [];
       const todo: ScoreItem<Payload>[] = [];
       for (const it of items) {
@@ -177,7 +200,14 @@ export function companyFitStage(ctx: AppContext): BatchStage {
       });
       for (const [key, r] of out.results) decisions.push(toDecision(key, r, "llm"));
       for (const [key, why] of out.errors)
-        decisions.push({ key, fit: "error", confidence: null, reason: `Could not score: ${why}`, segment: null, source: "llm" });
+        decisions.push({
+          key,
+          fit: "error",
+          confidence: null,
+          reason: `Could not score: ${why}`,
+          segment: null,
+          source: "llm",
+        });
 
       await tx(ctx.pool, async (t) => {
         await t.query(UPDATE_SQL, [c.id, JSON.stringify(decisions), promptId]);
@@ -186,7 +216,10 @@ export function companyFitStage(ctx: AppContext): BatchStage {
           "UPDATE campaigns SET companies_scored = companies_scored + $2, heartbeat_at = now(), updated_at = now() WHERE id = $1",
           [c.id, decisions.filter((d) => d.fit !== "error").length],
         );
-        await bumpStats(t, c.id, { ...out.stats, cacheHits: decisions.filter((d) => d.source === "cache").length });
+        await bumpStats(t, c.id, {
+          ...out.stats,
+          cacheHits: decisions.filter((d) => d.source === "cache").length,
+        });
       });
     },
 
@@ -204,11 +237,27 @@ export function companyFitStage(ctx: AppContext): BatchStage {
       );
       if (errs.length > 0 && c.stage_meta.company_fit_retry_done !== true) {
         await tx(ctx.pool, async (t) => {
-          await t.query("UPDATE campaign_companies SET fit = NULL WHERE campaign_id = $1 AND fit = 'error'", [c.id]);
+          await t.query("UPDATE campaign_companies SET fit = NULL WHERE campaign_id = $1 AND fit = 'error'", [
+            c.id,
+          ]);
           const start = await nextBatchNo(t, c.id, "company_fit");
-          await insertBatches(t, c.id, "company_fit", start, chunk(errs.map((e) => e.company_key), Math.max(1, Math.ceil(s.companyBatchSize / 2))));
+          await insertBatches(
+            t,
+            c.id,
+            "company_fit",
+            start,
+            chunk(
+              errs.map((e) => e.company_key),
+              Math.max(1, Math.ceil(s.companyBatchSize / 2)),
+            ),
+          );
           await setStageMeta(t, c.id, { company_fit_retry_done: true });
-          await addEvent(t, c.id, `Company fit: retrying ${errs.length} companies that could not be scored`, "warn");
+          await addEvent(
+            t,
+            c.id,
+            `Company fit: retrying ${errs.length} companies that could not be scored`,
+            "warn",
+          );
         });
         return "more";
       }
@@ -237,7 +286,8 @@ export function companyFitStage(ctx: AppContext): BatchStage {
         await addEvent(
           t,
           c.id,
-          `Company fit done: ${k!.fit} leads fit, ${k!.nofit} no fit` + (k!.errors ? ` (${k!.errors} companies could not be scored and count as no fit)` : ""),
+          `Company fit done: ${k!.fit} leads fit, ${k!.nofit} no fit` +
+            (k!.errors ? ` (${k!.errors} companies could not be scored and count as no fit)` : ""),
           k!.errors ? "warn" : "info",
         );
       });

@@ -40,7 +40,13 @@ export function postChecksStage(ctx: AppContext): BatchStage {
       );
       await tx(ctx.pool, async (t) => {
         await t.query("DELETE FROM job_batches WHERE campaign_id = $1 AND stage = 'post_checks'", [c.id]);
-        await insertBatches(t, c.id, "post_checks", 1, ranges.map((r) => [r.lo, r.hi]));
+        await insertBatches(
+          t,
+          c.id,
+          "post_checks",
+          1,
+          ranges.map((r) => [r.lo, r.hi]),
+        );
         await t.query(
           `UPDATE campaigns SET stage_meta = stage_meta || '{"post_checks_planned": true}'::jsonb, updated_at = now() WHERE id = $1`,
           [c.id],
@@ -70,7 +76,10 @@ export function postChecksStage(ctx: AppContext): BatchStage {
       const updates: Upd[] = [];
       const ambiguous = new Map<string, { payload: PairPayload; ids: number[] }>();
       for (const l of leads) {
-        const personal = checkPersonalEmail(l.email_domain, l.company_domain ?? parseHost(l.website)?.domain ?? null);
+        const personal = checkPersonalEmail(
+          l.email_domain,
+          l.company_domain ?? parseHost(l.website)?.domain ?? null,
+        );
         const m = matchEmailDomain({
           emailDomain: l.email_domain,
           website: l.website,
@@ -110,7 +119,10 @@ export function postChecksStage(ctx: AppContext): BatchStage {
           payload: v.payload,
           ids: v.ids,
         }));
-        const cached = await cacheGetMany<DomainResult>(ctx.pool, entries.map((e) => e.cacheKey));
+        const cached = await cacheGetMany<DomainResult>(
+          ctx.pool,
+          entries.map((e) => e.cacheKey),
+        );
         const decisions = new Map<string, { match: boolean; reason: string }>();
         for (const e of entries) {
           const hit = cached.get(e.cacheKey);
@@ -128,9 +140,13 @@ export function postChecksStage(ctx: AppContext): BatchStage {
             icp: null,
           });
           for (const [k, r] of out.results) decisions.set(k, { match: r.match, reason: r.reason });
-          for (const [k, why] of out.errors) decisions.set(k, { match: false, reason: `LLM check failed: ${why}` });
+          for (const [k, why] of out.errors)
+            decisions.set(k, { match: false, reason: `LLM check failed: ${why}` });
           stats = Object.fromEntries(
-            [...new Set([...Object.keys(stats), ...Object.keys(out.stats)])].map((k) => [k, (stats[k] ?? 0) + (out.stats[k] ?? 0)]),
+            [...new Set([...Object.keys(stats), ...Object.keys(out.stats)])].map((k) => [
+              k,
+              (stats[k] ?? 0) + (out.stats[k] ?? 0),
+            ]),
           );
         }
         const byId = new Map(updates.map((u) => [u.id, u]));
@@ -177,7 +193,11 @@ export function postChecksStage(ctx: AppContext): BatchStage {
         `UPDATE campaigns SET personal_email_dropped = $2, domain_mismatch_dropped = $3, stage = 'finalize', updated_at = now() WHERE id = $1`,
         [c.id, k!.personal, k!.mismatch],
       );
-      await addEvent(ctx.pool, c.id, `Post-fit checks: ${k!.personal} personal emails and ${k!.mismatch} domain mismatches dropped`);
+      await addEvent(
+        ctx.pool,
+        c.id,
+        `Post-fit checks: ${k!.personal} personal emails and ${k!.mismatch} domain mismatches dropped`,
+      );
       return "advance";
     },
   };

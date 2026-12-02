@@ -11,7 +11,15 @@ import {
 import type { AppContext } from "../context.js";
 import { q, q1, tx } from "../db/pool.js";
 import { addEvent, bumpStats, cacheGetMany, cacheKey, chunk } from "../services/common.js";
-import { insertBatches, markBatchDone, nextBatchNo, promptText, scoreWithLlm, setStageMeta, type ScoreItem } from "./scoring.js";
+import {
+  insertBatches,
+  markBatchDone,
+  nextBatchNo,
+  promptText,
+  scoreWithLlm,
+  setStageMeta,
+  type ScoreItem,
+} from "./scoring.js";
 import type { BatchStage } from "./types.js";
 
 interface TitleDecision {
@@ -29,7 +37,11 @@ UPDATE campaign_titles ct SET fit = x.fit::fit_value, tier = x.tier::title_tier,
 FROM jsonb_to_recordset($2::jsonb) AS x(key text, fit text, tier text, confidence real, reason text, source text)
 WHERE ct.campaign_id = $1 AND ct.title_norm = x.key`;
 
-const toDecision = (key: string, r: Pick<TitleResult, "fit" | "tier" | "confidence" | "reason">, source: "llm" | "cache"): TitleDecision => ({
+const toDecision = (
+  key: string,
+  r: Pick<TitleResult, "fit" | "tier" | "confidence" | "reason">,
+  source: "llm" | "cache",
+): TitleDecision => ({
   key,
   fit: r.fit,
   tier: r.fit === "fit" ? (r.tier === "none" ? "secondary" : r.tier) : "none",
@@ -55,18 +67,38 @@ export function titleFitStage(ctx: AppContext): BatchStage {
          GROUP BY coalesce(title_norm, '')`,
         [c.id],
       );
-      const withCache = titles.map((t) => ({ ...t, cacheKey: cacheKey("title_fit", instructions, t.title_norm) }));
-      const cached = await cacheGetMany<TitleResult>(ctx.pool, withCache.map((t) => t.cacheKey));
+      const withCache = titles.map((t) => ({
+        ...t,
+        cacheKey: cacheKey("title_fit", instructions, t.title_norm),
+      }));
+      const cached = await cacheGetMany<TitleResult>(
+        ctx.pool,
+        withCache.map((t) => t.cacheKey),
+      );
       const decided: TitleDecision[] = [];
       const pending: string[] = [];
       let exactCount = 0;
       for (const t of withCache) {
         const ex = exact.get(t.title_norm);
         if (!t.title_norm) {
-          decided.push({ key: t.title_norm, fit: "no_fit", tier: "none", confidence: 1, reason: "Missing job title", source: "rule" });
+          decided.push({
+            key: t.title_norm,
+            fit: "no_fit",
+            tier: "none",
+            confidence: 1,
+            reason: "Missing job title",
+            source: "rule",
+          });
         } else if (ex) {
           exactCount++;
-          decided.push({ key: t.title_norm, fit: "fit", tier: ex.tier, confidence: 1, reason: `Exact match: ${ex.title} (${ex.tier})`, source: "exact_match" });
+          decided.push({
+            key: t.title_norm,
+            fit: "fit",
+            tier: ex.tier,
+            confidence: 1,
+            reason: `Exact match: ${ex.title} (${ex.tier})`,
+            source: "exact_match",
+          });
         } else {
           const hit = cached.get(t.cacheKey);
           if (hit) decided.push(toDecision(t.title_norm, hit, "cache"));
@@ -84,7 +116,8 @@ export function titleFitStage(ctx: AppContext): BatchStage {
             [c.id, JSON.stringify(part)],
           );
         }
-        for (const part of chunk(decided, 2000)) await t.query(UPDATE_SQL, [c.id, JSON.stringify(part), promptId]);
+        for (const part of chunk(decided, 2000))
+          await t.query(UPDATE_SQL, [c.id, JSON.stringify(part), promptId]);
         await insertBatches(t, c.id, "title_fit", 1, chunk(pending, s.titleBatchSize));
         await t.query(
           `UPDATE campaigns SET titles_total = $2, titles_scored = $3, updated_at = now(),
@@ -114,7 +147,10 @@ export function titleFitStage(ctx: AppContext): BatchStage {
         cacheKey: cacheKey("title_fit", instructions, r.title_norm),
         payload: { title: r.sample_title },
       }));
-      const cached = await cacheGetMany<TitleResult>(ctx.pool, items.map((i) => i.cacheKey));
+      const cached = await cacheGetMany<TitleResult>(
+        ctx.pool,
+        items.map((i) => i.cacheKey),
+      );
       const decisions: TitleDecision[] = [];
       const todo = items.filter((it) => {
         const hit = cached.get(it.cacheKey);
@@ -132,15 +168,25 @@ export function titleFitStage(ctx: AppContext): BatchStage {
       });
       for (const [key, r] of out.results) decisions.push(toDecision(key, r, "llm"));
       for (const [key, why] of out.errors)
-        decisions.push({ key, fit: "error", tier: "none", confidence: null, reason: `Could not score: ${why}`, source: "llm" });
+        decisions.push({
+          key,
+          fit: "error",
+          tier: "none",
+          confidence: null,
+          reason: `Could not score: ${why}`,
+          source: "llm",
+        });
       await tx(ctx.pool, async (t) => {
         await t.query(UPDATE_SQL, [c.id, JSON.stringify(decisions), promptId]);
         await markBatchDone(t, b.id);
-        await t.query("UPDATE campaigns SET titles_scored = titles_scored + $2, heartbeat_at = now(), updated_at = now() WHERE id = $1", [
-          c.id,
-          decisions.filter((d) => d.fit !== "error").length,
-        ]);
-        await bumpStats(t, c.id, { ...out.stats, cacheHits: decisions.filter((d) => d.source === "cache").length });
+        await t.query(
+          "UPDATE campaigns SET titles_scored = titles_scored + $2, heartbeat_at = now(), updated_at = now() WHERE id = $1",
+          [c.id, decisions.filter((d) => d.fit !== "error").length],
+        );
+        await bumpStats(t, c.id, {
+          ...out.stats,
+          cacheHits: decisions.filter((d) => d.source === "cache").length,
+        });
       });
     },
 
@@ -151,14 +197,34 @@ export function titleFitStage(ctx: AppContext): BatchStage {
         "UPDATE campaign_titles SET fit = 'error', reason = 'Processing failed' WHERE campaign_id = $1 AND fit IS NULL",
         [c.id],
       );
-      const errs = await q<{ title_norm: string }>(ctx.pool, "SELECT title_norm FROM campaign_titles WHERE campaign_id = $1 AND fit = 'error'", [c.id]);
+      const errs = await q<{ title_norm: string }>(
+        ctx.pool,
+        "SELECT title_norm FROM campaign_titles WHERE campaign_id = $1 AND fit = 'error'",
+        [c.id],
+      );
       if (errs.length > 0 && c.stage_meta.title_fit_retry_done !== true) {
         await tx(ctx.pool, async (t) => {
-          await t.query("UPDATE campaign_titles SET fit = NULL WHERE campaign_id = $1 AND fit = 'error'", [c.id]);
+          await t.query("UPDATE campaign_titles SET fit = NULL WHERE campaign_id = $1 AND fit = 'error'", [
+            c.id,
+          ]);
           const start = await nextBatchNo(t, c.id, "title_fit");
-          await insertBatches(t, c.id, "title_fit", start, chunk(errs.map((e) => e.title_norm), Math.max(1, Math.ceil(s.titleBatchSize / 2))));
+          await insertBatches(
+            t,
+            c.id,
+            "title_fit",
+            start,
+            chunk(
+              errs.map((e) => e.title_norm),
+              Math.max(1, Math.ceil(s.titleBatchSize / 2)),
+            ),
+          );
           await setStageMeta(t, c.id, { title_fit_retry_done: true });
-          await addEvent(t, c.id, `Title fit: retrying ${errs.length} titles that could not be scored`, "warn");
+          await addEvent(
+            t,
+            c.id,
+            `Title fit: retrying ${errs.length} titles that could not be scored`,
+            "warn",
+          );
         });
         return "more";
       }
