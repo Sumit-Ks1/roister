@@ -1,0 +1,77 @@
+# Render Blueprint for the API (Free web service). Dashboard → New → Blueprint → pick this repo.
+# Keep this the only free service in the workspace (750 free instance-hours/month ≈ one service 24/7).
+# Values marked `sync: false` are prompted for on first deploy and never stored in the repo.
+services:
+  - type: web
+    name: roister-api
+    runtime: node
+    plan: free
+    # Put Neon in the matching region (e.g. AWS us-west-2 for oregon) to keep query latency low.
+    region: oregon
+    # Install only the API and its workspace packages (skips Next.js etc.), then bundle with tsup.
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter "api..." && pnpm --filter api build
+    startCommand: node apps/api/dist/server.js
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: NODE_OPTIONS
+        value: --max-old-space-size=384
+      - key: LOG_LEVEL
+        value: info
+      # Neon: pooled string for app queries, direct (unpooled) string for migrations at boot.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_UNPOOLED
+        sync: false
+      - key: DB_POOL_MAX
+        value: "5"
+      # Vercel production URL(s), comma-separated; preview deployments match the regex.
+      - key: WEB_ORIGIN
+        sync: false
+      - key: WEB_ORIGIN_REGEX
+        value: ^https://roister-[a-z0-9-]+\.vercel\.app$
+      # Leave empty for the public demo; set it to require a Bearer token for deletes and settings changes.
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: WORKER_MODE
+        value: all
+      - key: LLM_MOCK
+        value: "false"
+      - key: LLM_PROVIDERS
+        value: gemini,groq,openrouter
+      - key: LLM_CONCURRENCY
+        value: "4"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite,gemini-2.5-flash-lite
+      - key: GEMINI_RPM
+        value: "15"
+      - key: GEMINI_TPM
+        value: "250000"
+      - key: GEMINI_RPD
+        value: "500"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b,openai/gpt-oss-20b
+      - key: GROQ_RPM
+        value: "30"
+      - key: GROQ_TPM
+        value: "8000"
+      - key: GROQ_RPD
+        value: "1000"
+      - key: GROQ_REASONING_EFFORT
+        value: low
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        value: openai/gpt-oss-20b:free
+      - key: OPENROUTER_RPM
+        value: "20"
+      - key: OPENROUTER_RPD
+        value: "50"

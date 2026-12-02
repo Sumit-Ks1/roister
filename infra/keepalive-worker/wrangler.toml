@@ -1,0 +1,11 @@
+# Cloudflare Worker that keeps the Render free API awake. Deploy: `npx wrangler deploy` from this folder.
+name = "roister-keepalive"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+# Set to your Render URL (or override in the Cloudflare dashboard).
+API_URL = "https://roister-api.onrender.com"

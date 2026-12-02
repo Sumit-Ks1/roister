@@ -1,0 +1,8 @@
+**/node_modules
+**/.next
+**/dist
+samples/large-*.csv
+.git
+**/.env
+**/.env.*
+!**/.env.example
