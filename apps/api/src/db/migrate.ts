@@ -1,5 +1,6 @@
 import pg from "pg";
 import { MIGRATIONS } from "./migrations.js";
+import { dbUrl } from "./pool.js";
 
 const LOCK_KEY = 727_001; // arbitrary app-wide advisory lock id
 
@@ -12,7 +13,7 @@ export async function migrate(
   ssl: boolean,
   log: (m: string) => void = () => {},
 ): Promise<string> {
-  const client = new pg.Client({ connectionString, ssl: ssl ? { rejectUnauthorized: false } : undefined });
+  const client = new pg.Client({ connectionString: dbUrl(connectionString, ssl) });
   await client.connect();
   try {
     await client.query("SELECT pg_advisory_lock($1)", [LOCK_KEY]);

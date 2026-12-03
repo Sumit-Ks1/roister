@@ -3,7 +3,12 @@ import { z } from "zod";
 const bool = z
   .string()
   .optional()
-  .transform((v) => (v === undefined ? undefined : ["1", "true", "yes", "on"].includes(v.toLowerCase())));
+  // empty (e.g. `DB_SSL=` copied from .env.example) means "not set": use the default / auto-detection
+  .transform((v) =>
+    v === undefined || v.trim() === ""
+      ? undefined
+      : ["1", "true", "yes", "on"].includes(v.trim().toLowerCase()),
+  );
 const int = (def: number) =>
   z
     .string()

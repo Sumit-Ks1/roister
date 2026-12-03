@@ -126,3 +126,6 @@ Interpretations of the brief and engineering trade-offs, with the reason for eac
     new DB connection (five round trips, each waiting for a turn) exceeded the connect timeout — the root cause
     behind #32. With the yield, `/healthz` answers in ~0.3–0.5 s during the import and the import itself is not
     slower (153 s vs 185 s for 50k rows at 0.1 CPU). The connect timeout is also 30 s now (Neon wake-ups).
+34. **Database TLS always verifies the certificate** (`sslmode=verify-full`, set on the connection URL; Neon uses
+    publicly trusted certificates). The first version passed `rejectUnauthorized: false`. Empty boolean env vars
+    (`DB_SSL=` as copied from `.env.example`) now mean "not set" (auto / default) instead of `false`.

@@ -12,17 +12,34 @@ export type Db = NodePgDatabase<typeof schema>;
 
 export function needsSsl(url: string, flag: boolean | undefined): boolean {
   if (flag !== undefined) return flag;
-  return /sslmode=require|neon\.tech/.test(url);
+  return /sslmode=(require|verify-ca|verify-full)|neon\.tech/.test(url);
+}
+
+/**
+ * Connection string with an explicit TLS mode. With SSL on, the server certificate is always verified
+ * (`sslmode=verify-full`: Neon uses publicly trusted certificates). pg already treats `require` as
+ * `verify-full` and warns about it, so rewriting changes no behaviour and silences the warning.
+ * DB_SSL=false removes the parameter (local Postgres without TLS).
+ */
+export function dbUrl(url: string, flag: boolean | undefined): string {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url; // not URL-shaped (e.g. a libpq keyword string): leave it to pg
+  }
+  if (needsSsl(url, flag)) u.searchParams.set("sslmode", "verify-full");
+  else u.searchParams.delete("sslmode");
+  return u.toString();
 }
 
 export function createPool(env: Env, url = env.DATABASE_URL, max = env.DB_POOL_MAX): pg.Pool {
   const pool = new pg.Pool({
-    connectionString: url,
+    connectionString: dbUrl(url, env.DB_SSL),
     max,
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 30_000, // generous: a Neon wake-up or a busy 0.1-CPU instance can be slow to connect
     keepAlive: true,
-    ssl: needsSsl(url, env.DB_SSL) ? { rejectUnauthorized: false } : undefined,
     application_name: "roister-api",
   });
   // An idle client error (e.g. Neon scale-to-zero closing the socket) must not crash the process.
