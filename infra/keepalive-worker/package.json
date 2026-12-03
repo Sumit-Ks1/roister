@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Cloudflare Worker cron that pings the API's /healthz every 10 minutes (deploy with npx wrangler deploy)",
+  "description": "Cloudflare Worker cron that pings the API's /healthz every 10 minutes (deploy with pnpm dlx wrangler@4 deploy)",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "deploy": "npx wrangler@4 deploy"
+    "deploy": "pnpm dlx wrangler@4 deploy"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1"

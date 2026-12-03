@@ -272,7 +272,7 @@ All free tiers. Deploy the API first; the web app needs its URL.
 3. **Vercel.** Import the repo with Root Directory **`apps/web`**. Set
    `NEXT_PUBLIC_API_URL=https://<service>.onrender.com`, deploy, and put the Vercel URL into the API's
    `WEB_ORIGIN`. Preview URLs match `WEB_ORIGIN_REGEX`.
-4. **Keep-alive.** In `infra/keepalive-worker`, set `API_URL` in `wrangler.toml`, then `npx wrangler@4 deploy`.
+4. **Keep-alive.** In `infra/keepalive-worker`, set `API_URL` in `wrangler.toml`, then `pnpm dlx wrangler@4 deploy`.
    The cron pings `/healthz` every 10 minutes so the free instance does not sleep (it sleeps after 15 idle
    minutes). `/healthz` never touches the database, so Neon can still scale to zero. Backup: a cron-job.org or
    UptimeRobot monitor on `https://<service>.onrender.com/healthz` every 10 minutes.

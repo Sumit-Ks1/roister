@@ -1,4 +1,4 @@
-# Cloudflare Worker that keeps the Render free API awake. Deploy: `npx wrangler deploy` from this folder.
+# Cloudflare Worker that keeps the Render free API awake. Deploy: `pnpm dlx wrangler@4 deploy` from this folder.
 name = "roister-keepalive"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
