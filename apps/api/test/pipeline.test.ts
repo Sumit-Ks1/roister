@@ -344,6 +344,39 @@ describe("pause / resume / crash recovery", () => {
     );
     expect(events.some((e) => /Recovered \d+ interrupted batch/.test(e.message))).toBe(true);
   });
+
+  // Deploy overlap: the old instance serves "start", then is stopped before its worker does anything, while
+  // the new instance has already booted and gone idle. Simulated by a start request that wakes nobody.
+  const startWithoutWake = async (id: string): Promise<void> => {
+    const wake = h.ctx.wake;
+    h.ctx.wake = () => undefined;
+    try {
+      const r = await h.app.inject({ method: "POST", url: `/campaigns/${id}/start` });
+      expect(r.statusCode).toBe(200);
+    } finally {
+      h.ctx.wake = wake;
+    }
+  };
+  const statusOf = async (id: string) =>
+    (await q1<{ status: string }>(h.ctx.pool, "SELECT status FROM campaigns WHERE id = $1", [id]))!.status;
+
+  it("deploy overlap: a campaign nobody woke is picked up when its progress is read", async () => {
+    const id = await createCampaign(h, "Overlap: progress", undefined, { start: false });
+    await startWithoutWake(id);
+    await new Promise((r) => setTimeout(r, 1_000));
+    expect(await statusOf(id)).toBe("queued"); // the idle worker does not poll
+    const r = await h.app.inject({ method: "GET", url: `/campaigns/${id}/progress` });
+    expect(r.statusCode).toBe(200);
+    expect(await waitForStatus(h, id, ["completed", "failed"])).toBe("completed");
+  });
+
+  it("deploy overlap: a newly booted worker picks up work queued after its boot (post-boot recheck)", async () => {
+    const id = await createCampaign(h, "Overlap: recheck", undefined, { start: false });
+    await h.newWorker([1.5]); // boots and goes idle: nothing is queued yet
+    await startWithoutWake(id);
+    expect(await statusOf(id)).toBe("queued");
+    expect(await waitForStatus(h, id, ["completed", "failed"])).toBe("completed");
+  });
 });
 
 describe("robustness", () => {

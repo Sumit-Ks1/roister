@@ -54,7 +54,8 @@ export interface TestHarness {
   app: FastifyInstance;
   llm: TestRouter;
   worker: Worker;
-  newWorker(): Promise<Worker>;
+  /** A fresh worker on the same database, like a newly booted instance. */
+  newWorker(recheckSeconds?: number[]): Promise<Worker>;
   close(): Promise<void>;
 }
 
@@ -76,7 +77,8 @@ export async function createHarness(
   const pool = createPool(env);
   const llm = new TestRouter([], { mock: true, concurrency: env.LLM_CONCURRENCY, timeoutMs: 5_000, log });
   const ctx: AppContext = { env, pool, db: createDb(pool), llm, log, wake: () => undefined };
-  let worker = new Worker(ctx);
+  // No post-boot rechecks by default: tests that rely on being woken must not pass by a timer.
+  let worker = new Worker(ctx, []);
   ctx.wake = worker.wake;
   await worker.start();
   const app = await buildApp(ctx);
@@ -88,8 +90,8 @@ export async function createHarness(
     get worker() {
       return worker;
     },
-    async newWorker() {
-      worker = new Worker(ctx);
+    async newWorker(recheckSeconds: number[] = []) {
+      worker = new Worker(ctx, recheckSeconds);
       ctx.wake = worker.wake;
       await worker.start();
       return worker;

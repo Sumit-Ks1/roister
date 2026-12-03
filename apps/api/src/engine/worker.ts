@@ -19,6 +19,13 @@ import { addEvent, getSettings } from "../services/common.js";
 
 const BATCH_STAGES = new Set<string>(["company_fit", "title_fit", "post_checks"]);
 const MAX_BATCH_ATTEMPTS = 5;
+/**
+ * Extra checks for work after boot. During a zero-downtime deploy the old instance keeps serving for a few
+ * seconds after this one boots: a campaign it starts (or the batches it holds when it is stopped) would
+ * otherwise wait, because an idle worker does not poll the database. Render stops the old instance within
+ * ~30 s of the switch, so these checks cover that window and cost one query each.
+ */
+const POST_BOOT_RECHECK_SECONDS = [30, 90, 180];
 
 /**
  * In-process job engine. All state lives in Postgres (campaigns + job_batches), so a restart resumes
@@ -38,7 +45,10 @@ export class Worker {
   /** Test hook: abandon work like a crashed process (no batch release, no status updates). */
   private crashed = false;
 
-  constructor(private readonly ctx: AppContext) {
+  constructor(
+    private readonly ctx: AppContext,
+    private readonly recheckSeconds: readonly number[] = POST_BOOT_RECHECK_SECONDS,
+  ) {
     this.stages = {
       company_fit: companyFitStage(ctx),
       title_fit: titleFitStage(ctx),
@@ -55,6 +65,7 @@ export class Worker {
     await this.recover();
     this.heartbeat = setInterval(() => void this.beat(), 20_000);
     this.heartbeat.unref();
+    for (const s of this.recheckSeconds) setTimeout(this.wake, s * 1000).unref();
     this.loopPromise = this.loop();
   }
 

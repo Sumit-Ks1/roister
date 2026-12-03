@@ -118,6 +118,9 @@ export async function getProgress(
   c?: CampaignRecord,
 ): Promise<CampaignProgress> {
   const camp = c ?? (await loadCampaign(ctx, id));
+  // Self-healing: a campaign someone is watching always has a worker driving it, even if the instance that
+  // queued it was replaced before it could hand over (waking a busy worker is a no-op).
+  if (camp.status === "queued" || camp.status === "running") ctx.wake();
   const bs = await stageBatchStats(ctx, id, camp.stage);
   const events = await q<{ at: Date; level: ActivityEntry["level"]; message: string }>(
     ctx.pool,

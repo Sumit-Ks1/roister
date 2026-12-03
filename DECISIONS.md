@@ -129,3 +129,13 @@ Interpretations of the brief and engineering trade-offs, with the reason for eac
 34. **Database TLS always verifies the certificate** (`sslmode=verify-full`, set on the connection URL; Neon uses
     publicly trusted certificates). The first version passed `rejectUnauthorized: false`. Empty boolean env vars
     (`DB_SSL=` as copied from `.env.example`) now mean "not set" (auto / default) instead of `false`.
+35. **Deploy overlap: the worker re-checks for work after boot and whenever a running campaign is viewed.** Found
+    in the hosted restart test: Render starts the new instance before stopping the old one. A campaign was
+    started on the old instance 2 s after the new one had booted and gone idle; the old one planned the batches
+    and was stopped, and the new one, which by design does not poll the database while idle (Neon scale-to-zero),
+    never woke: 0/108 batches in 27 minutes. Now the worker checks again 30 s, 90 s and 3 min after boot (one
+    query each, covering the window in which Render stops the old instance), and reading a queued or running
+    campaign's progress wakes the worker. Boot recovery still requeues every running batch at once in
+    single-instance mode, so a batch the old instance is finishing can run twice during the overlap; that costs
+    a few LLM calls, not correctness: the stage counters are recomputed from the stored results when a stage
+    completes.
