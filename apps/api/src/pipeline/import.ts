@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import type { Readable } from "node:stream";
 import { finished } from "node:stream/promises";
+import { setImmediate as yieldToEventLoop } from "node:timers/promises";
 import { from as copyFrom } from "pg-copy-streams";
 import {
   classifyEmail,
@@ -22,6 +23,12 @@ import { addEvent, HttpError } from "../services/common.js";
 import { CsvTooLargeRecordError, readCsv } from "./csv.js";
 
 const BATCH = 1000;
+/**
+ * Parsing buffered upload data never waits on I/O, so without an explicit yield one event-loop turn could
+ * process thousands of rows. On a 0.1-CPU instance that starved everything else for seconds (healthz 1-16 s,
+ * new DB connections timing out). Yielding every ~20 ms keeps the API responsive at negligible cost.
+ */
+const YIELD_EVERY_MS = 20;
 const FIELD_LABELS: Record<string, string> = { email: "Email", title: "Title", companyName: "Company Name" };
 
 interface LeadInsert {
@@ -236,6 +243,7 @@ export async function importCsv(
     copyDone.catch(() => undefined); // awaited below; avoid an unhandled rejection if the parser fails first
     let buf = "";
     let sinceProgress = 0;
+    let lastYield = performance.now();
     try {
       for await (const item of readCsv(input)) {
         if (item.kind === "header") {
@@ -262,6 +270,10 @@ export async function importCsv(
             buf = "";
             if (!ok) await once(copy, "drain");
           }
+        }
+        if (performance.now() - lastYield >= YIELD_EVERY_MS) {
+          await yieldToEventLoop();
+          lastYield = performance.now();
         }
         if (++sinceProgress >= BATCH) {
           sinceProgress = 0;

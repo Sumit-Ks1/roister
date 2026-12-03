@@ -20,7 +20,7 @@ export function createPool(env: Env, url = env.DATABASE_URL, max = env.DB_POOL_M
     connectionString: url,
     max,
     idleTimeoutMillis: 30_000,
-    connectionTimeoutMillis: 20_000,
+    connectionTimeoutMillis: 30_000, // generous: a Neon wake-up or a busy 0.1-CPU instance can be slow to connect
     keepAlive: true,
     ssl: needsSsl(url, env.DB_SSL) ? { rejectUnauthorized: false } : undefined,
     application_name: "roister-api",
