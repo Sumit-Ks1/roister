@@ -238,7 +238,7 @@ pnpm load-test --csv samples/large-50k.csv      # prints the markdown table used
 
 All free tiers. Deploy the API first; the web app needs its URL.
 
-1. **Neon.** Create a project in the region that matches Render (Oregon → AWS us-west-2). Copy the **pooled**
+1. **Neon.** Create a project in the region that matches Render (`render.yaml` uses Singapore → AWS Asia Pacific 1, ap-southeast-1). Copy the **pooled**
    connection string (`DATABASE_URL`) and the **direct** one (`DATABASE_URL_UNPOOLED`, used for migrations).
    Leave scale-to-zero on.
 2. **Render.** Dashboard → New → **Blueprint** → this repo. [render.yaml](render.yaml) defines one free web

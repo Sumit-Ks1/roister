@@ -6,8 +6,8 @@ services:
     name: roister-api
     runtime: node
     plan: free
-    # Put Neon in the matching region (e.g. AWS us-west-2 for oregon) to keep query latency low.
-    region: oregon
+    # Must match the Neon region (singapore = AWS ap-southeast-1): every pipeline step is many DB round trips.
+    region: singapore
     # Install only the API and its workspace packages (skips Next.js etc.), then bundle with tsup.
     buildCommand: corepack enable && pnpm install --frozen-lockfile --filter "api..." && pnpm --filter api build
     startCommand: node apps/api/dist/server.js
