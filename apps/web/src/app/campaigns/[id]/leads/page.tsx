@@ -245,16 +245,24 @@ function Leads() {
                       }
                     />
                   </td>
+                  {/* Tables ignore max-width on cells: the width limit sits on an inner block so long values
+                      truncate instead of pushing the Status column off screen. */}
                   <td
-                    className="max-w-60 truncate px-3 py-2.5 text-slate-900"
+                    className="px-3 py-2.5 text-slate-900"
                     title={l.title ? `${l.email} · ${l.title}` : l.email}
                   >
-                    {l.email || <span className="text-slate-400">(blank)</span>}
+                    <div className="max-w-52 truncate">
+                      {l.email || <span className="text-slate-400">(blank)</span>}
+                    </div>
                   </td>
-                  <td className="px-3 py-2.5 text-slate-700">{l.firstName || "—"}</td>
-                  <td className="max-w-56 truncate px-3 py-2.5 text-slate-700">{l.company || "—"}</td>
-                  <td className="hidden max-w-56 truncate px-3 py-2.5 text-slate-600 2xl:table-cell">
-                    {l.title || "—"}
+                  <td className="px-3 py-2.5 text-slate-700">
+                    <div className="max-w-32 truncate">{l.firstName || "—"}</div>
+                  </td>
+                  <td className="px-3 py-2.5 text-slate-700" title={l.company}>
+                    <div className="max-w-44 truncate">{l.company || "—"}</div>
+                  </td>
+                  <td className="hidden px-3 py-2.5 text-slate-600 2xl:table-cell" title={l.title}>
+                    <div className="max-w-48 truncate">{l.title || "—"}</div>
                   </td>
                   <td className="px-3 py-2.5">
                     <FitPill value={l.companyFit} />
