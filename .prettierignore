@@ -2,7 +2,6 @@ pnpm-lock.yaml
 node_modules
 dist
 .next
-docs/requirements
-docs/wireframes
+docs
 samples
 coverage
