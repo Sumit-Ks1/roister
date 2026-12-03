@@ -60,4 +60,6 @@ render.yaml, keep-alive worker; deploy (needs user's Neon/Render/Vercel/LLM cred
 - [x] Deploy: Neon + Render (Singapore) https://roister-api.onrender.com, Vercel https://roister-sand.vercel.app
 - [x] Real-LLM sanity run on the hosted stack (sample CSV + ICP: 337 → 210 → 6 qualified, 43 s, 0 errors)
 - [x] Cloudflare keep-alive deployed (cron every 10 min, https://roister-keepalive.sumit127624.workers.dev)
-- [ ] Post-deploy checks: restart mid-run resumes; keep-alive pings visible in the Render logs
+- [x] Post-deploy checks on the hosted stack (10k-row campaign, real LLMs): a redeploy at batch 21/108 of company
+      fit logged "Recovered 4 interrupted batch(es) after a restart" and continued; keep-alive worker answers 200.
+      The first attempt found the deploy-overlap bug fixed in DECISIONS #35.
