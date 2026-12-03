@@ -56,5 +56,8 @@ render.yaml, keep-alive worker; deploy (needs user's Neon/Render/Vercel/LLM cred
 - [x] Phases 1–7 implemented and tested (unit + integration, incl. crash/resume, pause/resume, cache, quota wait)
 - [x] Phase 8: security middleware, 30k/50k load tests (local + 0.1-CPU container), streaming-import and
       storage tuning, README / DECISIONS / CLAUDE.md, render.yaml, keep-alive worker, CI
-- [ ] Deploy (Neon, Render, Vercel, Cloudflare) and the real-LLM sanity run: need the owner's accounts and keys
-- [ ] Publish the repository (public)
+- [x] Publish the repository (public): https://github.com/Sumit-Ks1/roister, CI green
+- [x] Deploy: Neon + Render (Singapore) https://roister-api.onrender.com, Vercel https://roister-sand.vercel.app
+- [x] Real-LLM sanity run on the hosted stack (sample CSV + ICP: 337 → 210 → 6 qualified, 43 s, 0 errors)
+- [ ] Cloudflare keep-alive deployed (owner runs `npx wrangler@4 deploy`: needs a Cloudflare login)
+- [ ] Post-deploy checks: restart mid-run resumes; keep-alive pings visible in the Render logs

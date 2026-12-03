@@ -5,7 +5,7 @@ qualification prompts from the ICP, scores every **unique** company and job titl
 data checks and gives you the final list of qualified leads to export: original columns, cleaned names, and the
 reason for every decision.
 
-**Hosted:** _not deployed yet: see [Deployment](#deployment)_ · **Stack:** TypeScript · Next.js (Vercel) ·
+**Hosted:** app <https://roister-sand.vercel.app> · API <https://roister-api.onrender.com/readyz> (free tier) · **Stack:** TypeScript · Next.js (Vercel) ·
 Fastify (Render) · Postgres (Neon) + Drizzle · Gemini / Groq / OpenRouter · Cloudflare cron keep-alive
 
 ## Contents
@@ -155,6 +155,27 @@ Against the targets in the brief:
 - **Responsiveness during a 0.1-CPU import:** the import yields to the event loop every 20 ms. Before that,
   `/healthz` took 1–16 s during a large import, and opening a new DB connection could exceed its timeout. Now
   `/healthz` answers in ~0.3–0.5 s and the ICP/prompt step finishes in seconds alongside the import.
+
+### Hosted run with real LLMs
+
+The sample list (`samples/roister_market_research_mixed.csv`) and the sample ICP, run end to end on the hosted
+stack (Render free + Neon, both Singapore) with real models on 3 Dec 2026, using
+`pnpm load-test --api https://roister-api.onrender.com --csv samples/roister_market_research_mixed.csv`:
+
+| Metric                    | Result                                                                    |
+| ------------------------- | ------------------------------------------------------------------------- |
+| Rows                      | 337 → 210 after cleaning (blank 114, malformed 6, duplicate 7)            |
+| Upload + import           | 3.3 s (server-side 0.7 s)                                                 |
+| Full pipeline             | 43.0 s (company fit done at 9.4 s, title fit at 40.4 s)                   |
+| Unique companies / titles | 147 / 8, all scored, 0 errors                                             |
+| LLM calls                 | 12 (Gemini 3.5 Flash-Lite), 46k tokens in / 7k out, 36 decisions by gates |
+| Company fit               | 8 leads fit; the rest are not market-research firms (each with a reason)  |
+| Final qualified           | 6 (1 title no-fit, 1 domain mismatch)                                     |
+| Leads API latency         | p50 109 ms · p95 188 ms (measured from a laptop outside the region)       |
+| Exports                   | qualified 6 rows in 0.1 s · all 337 rows in 0.9 s                         |
+| Peak API RSS              | 125 MB                                                                    |
+
+20 items came back missing or invalid in a batch answer and were re-asked in smaller batches; all succeeded.
 
 ## LLM throughput math
 

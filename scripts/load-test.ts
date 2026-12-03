@@ -164,7 +164,7 @@ async function main(): Promise<void> {
     `| Preprocess complete | ${secs(tPre ?? 0)} after start |`,
     `| After cleaning | ${c.afterPreprocess} (blank ${c.blankEmail}, malformed ${c.malformedEmail}, duplicate ${c.duplicateEmail}) |`,
     `| Unique companies / titles | ${c.companiesTotal} / ${c.titlesTotal} |`,
-    `| Full pipeline (mock LLM) | ${secs(tPipeline)} |`,
+    `| Full pipeline (${meta.mock ? "mock" : "real"} LLM) | ${secs(tPipeline)} |`,
     `| Final qualified | ${c.finalQualified} (personal ${c.personalEmailDropped}, domain mismatch ${c.domainMismatchDropped}) |`,
     `| Leads API latency (${lat.length} req) | p50 ${percentile(lat, 50).toFixed(0)} ms · p95 ${percentile(lat, 95).toFixed(0)} ms |`,
     ...exports.map((e) => `| Export ${e.split(":")[0]} | ${e.split(": ")[1]} |`),
