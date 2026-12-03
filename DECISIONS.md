@@ -139,3 +139,13 @@ Interpretations of the brief and engineering trade-offs, with the reason for eac
     single-instance mode, so a batch the old instance is finishing can run twice during the overlap; that costs
     a few LLM calls, not correctness: the stage counters are recomputed from the stored results when a stage
     completes.
+36. **Real-LLM sanity review (3 Dec 2026, hosted stack, sample CSV + sample ICP): no meta-prompt changes.** All
+    147 company decisions and the 8 title decisions were reviewed against the expected direction in the brief.
+    IT services, software, manufacturing, MSPs, agencies and lead-generation firms are no_fit with specific
+    reasons; market-research and consulting firms with 51–200 employees in the US are fit (JETNET, Sparks
+    Research, The Marlin Alliance, Parks Associates); 36 companies were decided by the firmographic gates
+    (headcount outside 51–200 by exact count). Titles: Director of Sales, Sales Manager variants, CMO and VP
+    Strategy variants fit; "VP of Data Strategy" is no_fit (data strategy, not strategy leadership). Borderline:
+    Hunley (a Salesforce consulting partner listed as "business consulting") is fit while two other Salesforce
+    consultancies are no_fit; it is dropped later for a domain mismatch. One borderline in 147 did not justify
+    changing the prompts on submission day; users can edit the prompts per campaign.
